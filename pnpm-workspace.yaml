@@ -3,6 +3,7 @@ auditLevel: high
 minimumReleaseAge: 20160
 
 minimumReleaseAgeExclude:
+  - cross-spawn@7.1.2
   - eslint@10.15.0
   - "@eslint/config-array@0.23.6"
   - typescript-eslint@8.73.0
