@@ -22,4 +22,5 @@ minimumReleaseAgeExclude:
 minimumReleaseAgeExcludePrune: true
 
 overrides:
+  css-what: 8.1.0
   fx-runner>shell-quote: 1.12.0
