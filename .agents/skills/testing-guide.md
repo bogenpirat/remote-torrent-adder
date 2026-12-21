@@ -63,7 +63,7 @@ pnpm test:e2e --ui       # Playwright's UI mode
 
 First-time setup needs `pnpm exec playwright install chromium`. Extensions only load in headless mode under `channel: 'chromium'` (the default headless shell cannot load them), which the fixture already sets.
 
-What it covers: the service worker booting on an empty, a configured, a corrupt and a half-configured profile; the options page and every tab; the popup in all three modes; content-script link catching on a real page; and a full add-torrent round-trip against a stub qBittorrent server.
+What it covers: the service worker booting on an empty, a configured, a corrupt and a half-configured profile; the options page and every tab; the popup in all three modes; content-script link catching on a real page; the torrent details view for a file and a magnet; and a full add-torrent round-trip against a stub qBittorrent server.
 
 | Piece | Purpose |
 |---|---|
@@ -173,8 +173,9 @@ For a structured pre-release or post-refactor pass, use `smoke-test-matrix.md`. 
 
 #### Context menu
 1. Right-click a torrent or magnet link
-2. Look for "Send to <client>" in context menu
-3. Torrent should be added directly without opening popup
+2. Open **Add to Remote WebUI** and pick a server
+3. Torrent should be added directly without opening popup, unless that server has the per-torrent selector enabled
+4. Pick **View torrent details** instead: the popup shows the content and nothing is added
 
 #### Options page
 1. Right-click the extension icon → Options. Left-clicking the icon does whatever `iconClickAction` is set to — opening the primary WebUI in a new tab (the default), showing the WebUI picker, or showing the page's links — never the options page

@@ -5,6 +5,7 @@ import Notice from './Notice';
 import WebUiPickerView from './WebUiPickerView';
 import PageLinksView from './PageLinksView';
 import SetLabelView from './SetLabelView';
+import TorrentDetailsView from './details/TorrentDetailsView';
 import { EditableComboBox, FormFrame, SubmitError } from './FormFrame';
 import { errorMessage, moveToFront } from '../lib/utils';
 import { useEditableOptions, useSubmission } from '../lib/form-hooks';
@@ -26,6 +27,9 @@ export default function Home() {
   }
   if (mode === 'label') {
     return <SetLabelView />;
+  }
+  if (mode === 'details') {
+    return <TorrentDetailsView />;
   }
 
   return <BufferedTorrentForm />;

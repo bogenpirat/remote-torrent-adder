@@ -6,7 +6,13 @@
 // store-and-read path that Chrome performs natively.
 
 import { describe, it, expect } from "vitest";
-import { clearBufferedTorrent, readBufferedTorrent, saveBufferedTorrent } from "../../src/util/buffered-torrent";
+import {
+    clearBufferedTorrent,
+    readBufferedTorrent,
+    readDetailsTorrent,
+    saveBufferedTorrent,
+    saveDetailsTorrent,
+} from "../../src/util/buffered-torrent";
 import { makeWebUISettings, makeMagnetTorrent, makeFileTorrent } from "../helpers/fixtures";
 
 describe("buffered torrent store", () => {
@@ -70,5 +76,29 @@ describe("buffered torrent store", () => {
 
     it("tolerates clearing when nothing is buffered", async () => {
         await expect(clearBufferedTorrent()).resolves.toBeUndefined();
+    });
+});
+
+describe("details torrent store", () => {
+    it("returns null when no details were requested", async () => {
+        expect(await readDetailsTorrent()).toBeNull();
+    });
+
+    it("keeps a .torrent payload readable", async () => {
+        await saveDetailsTorrent(makeFileTorrent({ name: "ubuntu.torrent" }));
+
+        const torrent = await readDetailsTorrent();
+        const bytes = new Uint8Array(await (torrent!.data as Blob).arrayBuffer());
+        expect(torrent!.name).toBe("ubuntu.torrent");
+        expect(Array.from(bytes)).toEqual([1, 2, 3, 4]);
+    });
+
+    it("is independent of the torrent waiting to be added", async () => {
+        await saveBufferedTorrent({ torrent: makeMagnetTorrent({ name: "pending" }), webUiSettings: makeWebUISettings() });
+        await saveDetailsTorrent(makeMagnetTorrent({ name: "inspected" }));
+
+        expect((await readBufferedTorrent())!.torrent.name).toBe("pending");
+        await clearBufferedTorrent();
+        expect((await readDetailsTorrent())!.name).toBe("inspected");
     });
 });

@@ -9,6 +9,7 @@ const { loadPopupData, submitTorrent } = vi.hoisted(() => ({
 vi.mock("../../src/popup/popup-data", () => ({ loadPopupData, submitTorrent }));
 vi.mock("../../src/popup/app/WebUiPickerView", () => ({ default: () => <div>WebUI picker view</div> }));
 vi.mock("../../src/popup/app/PageLinksView", () => ({ default: () => <div>Page links view</div> }));
+vi.mock("../../src/popup/app/details/TorrentDetailsView", () => ({ default: () => <div>Torrent details view</div> }));
 
 import Home from "../../src/popup/app/page";
 import type { PopupData } from "../../src/popup/popup-data";
@@ -69,6 +70,14 @@ describe("mode routing", () => {
         render(<Home />);
 
         expect(screen.getByText("Page links view")).toBeInTheDocument();
+        expect(loadPopupData).not.toHaveBeenCalled();
+    });
+
+    it("renders the torrent details view when mode=details", () => {
+        window.history.replaceState(null, "", "/popup.html?mode=details");
+        render(<Home />);
+
+        expect(screen.getByText("Torrent details view")).toBeInTheDocument();
         expect(loadPopupData).not.toHaveBeenCalled();
     });
 });

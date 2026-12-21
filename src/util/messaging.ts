@@ -24,14 +24,14 @@ import { type RTASettings } from "../models/settings";
 import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
 import { type ConnectionTestResult, type TorrentAddingResult, type TorrentWebUI, type WebUISettings } from "../models/webui";
 import { WebUIFactory } from "../models/clients";
-import { openActionPopup, openPopupWindow, updateBadgeText } from "./action";
+import { openActionPopup, openPopupWindow, type PopupMode, updateBadgeText } from "./action";
 import { getAutoDirResult, getAutoLabelResult } from "./auto-label-dir-matcher";
 import { executeMethodWrappedWithOriginStripped } from "./cors-tricks";
 import { CloudflareChallengeError, downloadTorrent, type TorrentDownloadContext } from "./download";
 import { computeInfoHash } from "./info-hash";
 import { type NotificationLabelAction, showNotification } from "./notifications";
 import { serializeSettings, serializeObject, deserializeSettings } from "./serializer";
-import { clearBufferedTorrent, readBufferedTorrent, saveBufferedTorrent } from "./buffered-torrent";
+import { clearBufferedTorrent, readBufferedTorrent, saveBufferedTorrent, saveDetailsTorrent } from "./buffered-torrent";
 import { Settings } from "./settings";
 import { addTrailingSlash } from "./utils";
 import { initiateWebUis } from "./webuis";
@@ -200,19 +200,37 @@ export async function dispatchPreAddTorrent(message: IPreAddTorrentMessage, wind
             return;
         }
         await saveBufferedTorrent({ torrent, webUiSettings: webUi.settings });
-        if (webUi.settings.useAlternativeLabelDirChooser) {
-            openPopupWindow();
-        } else {
-            await ext.windows.update(windowId, { focused: true });
-            try {
-                await openActionPopup(windowId);
-            } catch (error) {
-                console.warn("Could not open the action popup; falling back to a window.", error);
-                openPopupWindow();
-            }
-        }
+        await openTorrentPopup(windowId, webUi.settings);
     } else {
         downloadAndAddTorrentToWebUi(webUi, message.url, null, message, context);
+    }
+}
+
+export async function dispatchTorrentDetails(url: string, windowId: number, context: TorrentDownloadContext = {}): Promise<void> {
+    const settings = await new Settings().loadSettings();
+    let torrent: Torrent;
+    try {
+        torrent = await downloadTorrent(url, context);
+    } catch (error) {
+        console.error("Error downloading torrent:", error);
+        notifyDownloadFailure(error, settings);
+        return;
+    }
+    await saveDetailsTorrent(torrent);
+    await openTorrentPopup(windowId, settings.webuiSettings[0], "details");
+}
+
+async function openTorrentPopup(windowId: number, webUiSettings?: WebUISettings, mode?: PopupMode): Promise<void> {
+    if (webUiSettings?.useAlternativeLabelDirChooser) {
+        openPopupWindow(mode);
+        return;
+    }
+    await ext.windows.update(windowId, { focused: true });
+    try {
+        await openActionPopup(windowId, mode);
+    } catch (error) {
+        console.warn("Could not open the action popup; falling back to a window.", error);
+        openPopupWindow(mode);
     }
 }
 
@@ -273,7 +291,7 @@ function downloadAndAddTorrentToWebUi(webUi: TorrentWebUI | null, url: string, c
     });
 }
 
-function notifyDownloadFailure(error: unknown, settings: RTASettings, webUiUrl: string): void {
+function notifyDownloadFailure(error: unknown, settings: RTASettings, webUiUrl?: string): void {
     if (error instanceof CloudflareChallengeError) {
         showNotification("Cloudflare is blocking this download",
             error.message,
