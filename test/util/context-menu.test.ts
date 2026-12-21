@@ -3,11 +3,12 @@ import { callArgs } from "../helpers/assert";
 
 // Stub out the messaging module so we can observe dispatched torrents without
 // pulling in the whole service-worker dependency graph.
-const { dispatchPreAddTorrent, addTorrentToWebUiById } = vi.hoisted(() => ({
+const { dispatchPreAddTorrent, dispatchTorrentDetails, addTorrentToWebUiById } = vi.hoisted(() => ({
+    dispatchTorrentDetails: vi.fn(),
     dispatchPreAddTorrent: vi.fn(),
     addTorrentToWebUiById: vi.fn(),
 }));
-vi.mock("../../src/util/messaging", () => ({ dispatchPreAddTorrent, addTorrentToWebUiById }));
+vi.mock("../../src/util/messaging", () => ({ dispatchPreAddTorrent, dispatchTorrentDetails, addTorrentToWebUiById }));
 
 import { refreshContextMenu, registerContextMenuClickListener } from "../../src/util/context-menu";
 import { PreAddTorrentMessage } from "../../src/models/messages";
@@ -37,14 +38,37 @@ async function click(menuItemId: string, webuis: ReturnType<typeof settingsFor>[
 
 beforeEach(() => {
     dispatchPreAddTorrent.mockClear();
+    dispatchTorrentDetails.mockClear();
     addTorrentToWebUiById.mockClear();
 });
 
 describe("refreshContextMenu", () => {
-    it("creates only the parent menu for a single webui", async () => {
+    const createdItems = (): any[] => (chrome.contextMenus.create as any).mock.calls.map((c: any[]) => c[0]);
+
+    it("offers the server and the details entry for a single webui", async () => {
         await refreshContextMenu([webUi("a", "Server A")]);
-        const created = (chrome.contextMenus.create as any).mock.calls.map((c: any[]) => c[0].id);
-        expect(created).toEqual(["server-main"]);
+        expect(createdItems().map(item => item.id))
+            .toEqual(["server-main", "server-0", "details-separator", "torrent-details"]);
+    });
+
+    it("offers only the details entry when no webui is configured", async () => {
+        await refreshContextMenu([]);
+        expect(createdItems().map(item => item.id)).toEqual(["server-main", "torrent-details"]);
+    });
+
+    it("keeps the details entry last when there are several webuis", async () => {
+        await refreshContextMenu([webUi("a", "Server A"), webUi("b", "Server B")]);
+        expect(createdItems().at(-1)).toMatchObject({
+            id: "torrent-details",
+            title: "View torrent details",
+            contexts: ["link"],
+            parentId: "server-main",
+        });
+    });
+
+    it("gives an unnamed webui a title, because the browser rejects empty ones", async () => {
+        await refreshContextMenu([webUi("a", "")]);
+        expect(createdItems().find(item => item.id === "server-0").title).toBe("Unnamed WebUI");
     });
 
     it("creates per-server, separator and send-all entries for multiple webuis", async () => {
@@ -88,7 +112,7 @@ describe("refreshContextMenu", () => {
         resolveRemoveAll();
         await refreshed;
 
-        expect(order).toEqual(["removeAll:start", "removeAll:done", "create:server-main"]);
+        expect(order.slice(0, 3)).toEqual(["removeAll:start", "removeAll:done", "create:server-main"]);
     });
 
     it("serializes concurrent refreshes so ids are never created twice", async () => {
@@ -117,12 +141,14 @@ describe("refreshContextMenu", () => {
         pendingRemoveAlls[1]!();
         await second;
 
-        expect(order).toEqual([
+        const oneRefresh = [
             "removeAll",
             "create:server-main",
-            "removeAll",
-            "create:server-main",
-        ]);
+            "create:server-0",
+            "create:details-separator",
+            "create:torrent-details",
+        ];
+        expect(order).toEqual([...oneRefresh, ...oneRefresh]);
     });
 
     it("reports a failed menu creation instead of swallowing it", async () => {
@@ -151,8 +177,8 @@ describe("registerContextMenuClickListener", () => {
         expect(chrome.storage.local.get).not.toHaveBeenCalled();
     });
 
-    it("dispatches a pre-add for the first webui on the main entry", async () => {
-        await click("server-main", [settingsFor("a", "Server A")]);
+    it("dispatches a pre-add for the first webui on its entry", async () => {
+        await click("server-0", [settingsFor("a", "Server A")]);
         expect(dispatchPreAddTorrent).toHaveBeenCalledTimes(1);
         const [message, windowId] = callArgs(dispatchPreAddTorrent, 0);
         expect(message.action).toBe(PreAddTorrentMessage.action);
@@ -176,7 +202,7 @@ describe("registerContextMenuClickListener", () => {
     it("picks up webuis added after the listener was registered", async () => {
         registerContextMenuClickListener();
         seedWebUISettings([settingsFor("late", "Added Later")]);
-        clickListener()(clickData("server-main"), tab);
+        clickListener()(clickData("server-0"), tab);
         await flush();
         expect(callArgs(dispatchPreAddTorrent, 0)[0].webUiId).toBe("late");
     });
@@ -184,9 +210,25 @@ describe("registerContextMenuClickListener", () => {
     it("falls back to the last focused window when the click carries no tab", async () => {
         seedWebUISettings([settingsFor("a", "A")]);
         registerContextMenuClickListener();
-        clickListener()(clickData("server-main"), undefined);
+        clickListener()(clickData("server-0"), undefined);
         await flush();
         expect(callArgs(dispatchPreAddTorrent, 0)[1]).toBe(1);
+    });
+
+    it("shows the details without adding anything to a webui", async () => {
+        await click("torrent-details", [settingsFor("a", "A"), settingsFor("b", "B")]);
+        expect(dispatchTorrentDetails).toHaveBeenCalledExactlyOnceWith(
+            "http://x/file.torrent",
+            11,
+            expect.objectContaining({ frameId: 0 }),
+        );
+        expect(dispatchPreAddTorrent).not.toHaveBeenCalled();
+        expect(addTorrentToWebUiById).not.toHaveBeenCalled();
+    });
+
+    it("shows the details when no webui is configured", async () => {
+        await click("torrent-details", []);
+        expect(dispatchTorrentDetails).toHaveBeenCalledTimes(1);
     });
 
     it("ignores clicks on unrelated menu entries", async () => {

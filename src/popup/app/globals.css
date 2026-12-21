@@ -32,6 +32,14 @@
     --ring: 240 5% 64.9%;
 
     --radius: 0.5rem;
+
+    --category-video: #257de0;
+    --category-audio: #f47230;
+    --category-images: #00b894;
+    --category-documents: #f2a600;
+    --category-archives: #ee7fac;
+    --category-programs: #008a17;
+    --category-other: #8e8e96;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -63,6 +71,14 @@
       --border: 240 3.7% 15.9%;
       --input: 240 3.7% 15.9%;
       --ring: 240 4.9% 83.9%;
+
+      --category-video: #338ced;
+      --category-audio: #e76624;
+      --category-images: #00a888;
+      --category-documents: #d28e05;
+      --category-archives: #e24d8b;
+      --category-programs: #0aac23;
+      --category-other: #85858d;
     }
   }
 }
@@ -92,6 +108,10 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+}
+
+html:has(.details-frame) {
+  overflow: hidden;
 }
 
 /* Rainbow outline for ComboBox */

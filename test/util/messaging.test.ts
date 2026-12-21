@@ -15,7 +15,7 @@ vi.mock("../../src/util/download", async (importOriginal) => ({
     downloadTorrent,
 }));
 
-import { registerMessageListener, dispatchPreAddTorrent } from "../../src/util/messaging";
+import { registerMessageListener, dispatchPreAddTorrent, dispatchTorrentDetails } from "../../src/util/messaging";
 import {
     GetSettingsMessage,
     GetLinkCatchingConfig,
@@ -31,7 +31,7 @@ import { serializeSettings, deserializeSettings, deserializeObject } from "../..
 import { getDefaultSettings } from "../../src/util/settings-defaults";
 import { Client } from "../../src/models/clients";
 import { makeWebUISettings, makeMagnetTorrent, makeFileTorrent } from "../helpers/fixtures";
-import { readBufferedTorrent, saveBufferedTorrent } from "../../src/util/buffered-torrent";
+import { readBufferedTorrent, readDetailsTorrent, saveBufferedTorrent } from "../../src/util/buffered-torrent";
 import { CloudflareChallengeError } from "../../src/util/download";
 
 /** Registers the listener and returns it so tests can invoke it directly. */
@@ -500,6 +500,89 @@ describe("dispatchPreAddTorrent", () => {
         const buffered = await readBufferedTorrent();
         expect(buffered!.torrent.data).toBe("magnet:?xt=urn:btih:abc123&dn=Cool+Torrent");
         expect(buffered!.webUiSettings.id).toBe("w1");
+    });
+});
+
+describe("dispatchTorrentDetails", () => {
+    const TORRENT_URL = "https://tracker.org/get/1.torrent";
+    const CONTEXT = { tabId: 4, frameId: 0, pageUrl: "https://tracker.org/browse" };
+
+    function seedWebUi(overrides: Parameters<typeof makeWebUISettings>[0] = {}): void {
+        const settings = getDefaultSettings();
+        settings.webuiSettings = [makeWebUISettings({ id: "w1", client: Client.QBittorrentWebUI, ...overrides })];
+        (chrome as any).__storage.settings = serializeSettings(settings);
+    }
+
+    it("downloads the torrent and opens the details popup without contacting any client", async () => {
+        seedWebUi();
+        downloadTorrent.mockResolvedValue(makeMagnetTorrent({ name: "Inspected" }));
+
+        await dispatchTorrentDetails(TORRENT_URL, 7, CONTEXT);
+
+        expect(downloadTorrent).toHaveBeenCalledWith(TORRENT_URL, CONTEXT);
+        expect((await readDetailsTorrent())!.name).toBe("Inspected");
+        expect(chrome.action.setPopup).toHaveBeenCalledWith({ popup: "popup/popup.html?mode=details" });
+        expect(chrome.action.openPopup).toHaveBeenCalledWith({ windowId: 7 });
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("leaves a torrent that is waiting to be added untouched", async () => {
+        seedWebUi();
+        await saveBufferedTorrent({ torrent: makeMagnetTorrent({ name: "Pending" }), webUiSettings: makeWebUISettings() });
+        downloadTorrent.mockResolvedValue(makeMagnetTorrent({ name: "Inspected" }));
+
+        await dispatchTorrentDetails(TORRENT_URL, 7);
+
+        expect((await readBufferedTorrent())!.torrent.name).toBe("Pending");
+    });
+
+    it("works without any webui configured", async () => {
+        downloadTorrent.mockResolvedValue(makeMagnetTorrent());
+
+        await dispatchTorrentDetails(TORRENT_URL, 7);
+
+        expect(chrome.action.openPopup).toHaveBeenCalledWith({ windowId: 7 });
+    });
+
+    it("opens a window when the first webui uses the alternative container", async () => {
+        seedWebUi({ useAlternativeLabelDirChooser: true });
+        downloadTorrent.mockResolvedValue(makeMagnetTorrent());
+
+        await dispatchTorrentDetails(TORRENT_URL, 7);
+
+        expect(chrome.action.openPopup).not.toHaveBeenCalled();
+        expect(chrome.windows.create).toHaveBeenCalledWith(
+            expect.objectContaining({ url: "popup/popup.html?mode=details", type: "popup" }),
+        );
+    });
+
+    it("falls back to a window when the action popup cannot be opened", async () => {
+        const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const refusal = new Error("openPopup requires a user gesture");
+        seedWebUi();
+        downloadTorrent.mockResolvedValue(makeMagnetTorrent());
+        (chrome.action.openPopup as any).mockRejectedValue(refusal);
+
+        await dispatchTorrentDetails(TORRENT_URL, 7);
+
+        expect(chrome.windows.create).toHaveBeenCalledWith(
+            expect.objectContaining({ url: "popup/popup.html?mode=details" }),
+        );
+        expect(consoleWarn).toHaveBeenCalledWith("Could not open the action popup; falling back to a window.", refusal);
+    });
+
+    it("notifies instead of opening the popup when the download fails", async () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const failure = new Error("Status not OK: 404 Not Found");
+        seedWebUi();
+        downloadTorrent.mockRejectedValue(failure);
+
+        await dispatchTorrentDetails(TORRENT_URL, 7);
+
+        expect(callArgs(showNotification, 0)[0]).toBe("Error downloading torrent");
+        expect(chrome.action.openPopup).not.toHaveBeenCalled();
+        expect(await readDetailsTorrent()).toBeNull();
+        expect(consoleError).toHaveBeenCalledWith("Error downloading torrent:", failure);
     });
 });
 

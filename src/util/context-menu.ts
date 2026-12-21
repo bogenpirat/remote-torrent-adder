@@ -4,12 +4,14 @@ import OnClickData = chrome.contextMenus.OnClickData;
 import Tab = chrome.tabs.Tab;
 import { type IPreAddTorrentMessage, PreAddTorrentMessage } from "../models/messages";
 import { type TorrentDownloadContext } from "./download";
-import { addTorrentToWebUiById, dispatchPreAddTorrent } from "./messaging";
+import { addTorrentToWebUiById, dispatchPreAddTorrent, dispatchTorrentDetails } from "./messaging";
 import { loadWebUis } from "./webuis";
 
 const PARENT_MENU_ID = "server-main";
 const SEND_ALL_MENU_ID = "server-all";
 const SEPARATOR_MENU_ID = "sendall-separator";
+const DETAILS_SEPARATOR_MENU_ID = "details-separator";
+const DETAILS_MENU_ID = "torrent-details";
 const PER_SERVER_MENU_PREFIX = "server-";
 
 export function registerContextMenuClickListener(): void {
@@ -37,15 +39,16 @@ async function rebuildContextMenu(allWebUis: TorrentWebUI[]): Promise<void> {
         contexts: ["link"]
     });
 
-    if (allWebUis.length > 1) {
-        allWebUis.forEach((webUi, index) => {
-            createMenuItem({
-                id: `${PER_SERVER_MENU_PREFIX}${index}`,
-                title: webUi.name,
-                contexts: ["link"],
-                parentId: PARENT_MENU_ID
-            });
+    allWebUis.forEach((webUi, index) => {
+        createMenuItem({
+            id: `${PER_SERVER_MENU_PREFIX}${index}`,
+            title: webUi.name || "Unnamed WebUI",
+            contexts: ["link"],
+            parentId: PARENT_MENU_ID
         });
+    });
+
+    if (allWebUis.length > 1) {
         createMenuItem({ id: SEPARATOR_MENU_ID, type: "separator", contexts: ["link"], parentId: PARENT_MENU_ID });
         createMenuItem({
             id: SEND_ALL_MENU_ID,
@@ -54,6 +57,16 @@ async function rebuildContextMenu(allWebUis: TorrentWebUI[]): Promise<void> {
             parentId: PARENT_MENU_ID
         });
     }
+
+    if (allWebUis.length > 0) {
+        createMenuItem({ id: DETAILS_SEPARATOR_MENU_ID, type: "separator", contexts: ["link"], parentId: PARENT_MENU_ID });
+    }
+    createMenuItem({
+        id: DETAILS_MENU_ID,
+        title: "View torrent details",
+        contexts: ["link"],
+        parentId: PARENT_MENU_ID
+    });
 }
 
 function createMenuItem(properties: chrome.contextMenus.CreateProperties): void {
@@ -66,6 +79,13 @@ function createMenuItem(properties: chrome.contextMenus.CreateProperties): void 
 
 async function handleContextMenuClick(onClickData: OnClickData, tab?: Tab): Promise<void> {
     const menuItemId = onClickData.menuItemId.toString();
+    const url = onClickData.linkUrl ?? "";
+    const context = resolveDownloadContext(onClickData, tab);
+
+    if (menuItemId === DETAILS_MENU_ID) {
+        await dispatchTorrentDetails(url, await resolveWindowId(tab), context);
+        return;
+    }
     if (!menuItemId.startsWith(PER_SERVER_MENU_PREFIX)) {
         return;
     }
@@ -75,9 +95,6 @@ async function handleContextMenuClick(onClickData: OnClickData, tab?: Tab): Prom
         console.warn("Context menu clicked, but no matching WebUI is configured.", menuItemId);
         return;
     }
-
-    const url = onClickData.linkUrl ?? "";
-    const context = resolveDownloadContext(onClickData, tab);
 
     const [singleTarget] = targetWebUis;
     if (targetWebUis.length === 1 && singleTarget) {
@@ -94,9 +111,6 @@ async function handleContextMenuClick(onClickData: OnClickData, tab?: Tab): Prom
 }
 
 function resolveTargetWebUis(menuItemId: string, allWebUis: TorrentWebUI[]): TorrentWebUI[] {
-    if (menuItemId === PARENT_MENU_ID) {
-        return allWebUis.slice(0, 1);
-    }
     if (menuItemId === SEND_ALL_MENU_ID) {
         return allWebUis;
     }

@@ -6,7 +6,7 @@ import { Settings } from "./settings";
 
 export const POPUP_PAGE = "popup/popup.html";
 
-export type PopupMode = "picker" | "links" | "label";
+export type PopupMode = "picker" | "links" | "label" | "details";
 
 export function registerActionClickListener(): void {
     ext.action.onClicked.addListener((tab) => {

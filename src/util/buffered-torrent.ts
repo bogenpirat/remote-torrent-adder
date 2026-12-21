@@ -25,6 +25,7 @@ const BUFFERED_TORRENT_STORE: IdbStore = {
 };
 
 const BUFFERED_TORRENT_KEY = "pending";
+const DETAILS_TORRENT_KEY = "details";
 
 export function saveBufferedTorrent(buffered: BufferedTorrent): Promise<void> {
     return withStore(BUFFERED_TORRENT_STORE, "readwrite", store => store.put(buffered, BUFFERED_TORRENT_KEY))
@@ -41,6 +42,20 @@ export async function readBufferedTorrent(): Promise<BufferedTorrent | null> {
         return null;
     }
     return { ...buffered, torrent: await detachTorrentData(buffered.torrent) };
+}
+
+export function saveDetailsTorrent(torrent: Torrent): Promise<void> {
+    return withStore(BUFFERED_TORRENT_STORE, "readwrite", store => store.put(torrent, DETAILS_TORRENT_KEY))
+        .then(() => undefined);
+}
+
+export async function readDetailsTorrent(): Promise<Torrent | null> {
+    const torrent = await withStore<Torrent | undefined>(
+        BUFFERED_TORRENT_STORE,
+        "readonly",
+        store => store.get(DETAILS_TORRENT_KEY),
+    );
+    return torrent ? detachTorrentData(torrent) : null;
 }
 
 async function detachTorrentData(torrent: Torrent): Promise<Torrent> {
