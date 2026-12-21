@@ -1,5 +1,10 @@
-import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
+import { type Torrent, type TorrentFileSelection, type TorrentUploadConfig } from "../models/torrent";
 import { type ClientSpecificSettingDescriptor, type ConnectionTestResult, HttpError, type TorrentAddingResult, TorrentWebUI } from "../models/webui";
+import { toClientFileIndexes } from "../util/file-selection";
+import { computeInfoHashesOfFile } from "../util/info-hash";
+import { pollFor } from "../util/poll";
+
+const TORRENT_ID_LENGTH = 40;
 
 const CLIENT_SPECIFIC_SETTINGS: ReadonlyArray<ClientSpecificSettingDescriptor> = [
     {
@@ -36,8 +41,13 @@ export class QBittorrentWebUI extends TorrentWebUI {
             const response = await this.fetch(this.createBaseUrl() + "/api/v2/torrents/add", fetchOpts);
 
             const responseBody = await response.text();
+            const success = responseBody !== "Fails.";
+            const { fileSelection } = config;
+            if (success && fileSelection) {
+                await this.selectFilesOfAddedTorrent("it was left stopped", () => this.skipFilesAndStart(torrent, fileSelection, config));
+            }
             return {
-                success: responseBody !== "Fails.",
+                success,
                 httpResponseCode: response.status,
                 httpResponseBody: responseBody,
             };
@@ -80,6 +90,47 @@ export class QBittorrentWebUI extends TorrentWebUI {
         }
     }
 
+    private async skipFilesAndStart(torrent: Torrent, fileSelection: TorrentFileSelection, config: TorrentUploadConfig): Promise<void> {
+        const possibleIds = await this.computePossibleTorrentIds(torrent);
+        const { hash, fileCount } = await pollFor("qBittorrent to list the torrent's files", () => this.findAddedTorrent(possibleIds));
+        await this.postForm("/api/v2/torrents/filePrio", {
+            hash,
+            id: toClientFileIndexes(fileSelection, fileCount).join("|"),
+            priority: "0"
+        });
+        if (this.getAddPaused(config)) {
+            return;
+        }
+        if (this.getClientSpecific("forceStart", config)) {
+            await this.postForm("/api/v2/torrents/setForceStart", { hashes: hash, value: "true" });
+        } else {
+            await this.postForm("/api/v2/torrents/start", { hashes: hash });
+        }
+    }
+
+    private async computePossibleTorrentIds(torrent: Torrent): Promise<string[]> {
+        const { v1, v2 } = await computeInfoHashesOfFile(torrent.data as Blob);
+        return [v1, v2?.slice(0, TORRENT_ID_LENGTH)].filter(id => typeof id === "string");
+    }
+
+    private async findAddedTorrent(possibleIds: string[]): Promise<{ hash: string; fileCount: number } | null> {
+        const torrentsUrl = this.createBaseUrl() + "/api/v2/torrents";
+        const [added] = await (await this.fetch(`${torrentsUrl}/info?hashes=${possibleIds.join("|")}`)).json() as { hash: string }[];
+        if (!added) {
+            return null;
+        }
+        const files = await (await this.fetch(`${torrentsUrl}/files?hash=${added.hash}`)).json() as unknown[];
+        return files.length > 0 ? { hash: added.hash, fileCount: files.length } : null;
+    }
+
+    private postForm(path: string, fields: Record<string, string>): Promise<Response> {
+        return this.fetch(this.createBaseUrl() + path, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" },
+            body: new URLSearchParams(fields)
+        });
+    }
+
     private async authenticate(): Promise<void> {
         const authenticationBody = new URLSearchParams();
         authenticationBody.append("username", this._settings.username);
@@ -111,12 +162,13 @@ export class QBittorrentWebUI extends TorrentWebUI {
             body.append("category", label);
         }
 
-        const addPaused = this.getAddPaused(config);
+        const isPartialAdd = config.fileSelection !== undefined;
+        const addPaused = isPartialAdd || this.getAddPaused(config);
         if (addPaused !== null) {
             body.append("stopped", addPaused.toString());
         }
 
-        if (this.getClientSpecific("forceStart", config)) {
+        if (!isPartialAdd && this.getClientSpecific("forceStart", config)) {
             body.append("forced", "true");
         }
 
@@ -125,6 +177,10 @@ export class QBittorrentWebUI extends TorrentWebUI {
 
     override get clientSpecificSettingDescriptors(): ReadonlyArray<ClientSpecificSettingDescriptor> {
         return CLIENT_SPECIFIC_SETTINGS;
+    }
+
+    override get isPartialAddSupported(): boolean {
+        return true;
     }
 
     get isLabelSupported(): boolean {

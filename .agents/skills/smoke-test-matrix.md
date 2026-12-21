@@ -33,6 +33,8 @@ Run only the rows relevant to the change. After a release bump, run the full mat
 | A9 | Right-click a `.torrent` link → **Add to Remote WebUI** → **View torrent details** | The popup shows size, file types, a browsable file list and the Info tab, with no second scrollbar around it. Nothing is sent to any client |
 | A10 | Same on a magnet link | The popup shows name, info hash and trackers, and a note that magnets carry no file list |
 | A11 | Same as A9 with **Use alternative container** on for the first server | The same view opens in a 420x600 window |
+| A12 | Right-click a `.torrent` link → **Add to Remote WebUI** → **Add partially** → a server, deselect some files, add | Only the selected files are downloaded. With the per-torrent selector on, label and directory are asked for after the files |
+| A13 | Right-click a magnet link → **Add to Remote WebUI** | **Add partially** is not offered |
 
 ### B. Add flow per client
 
@@ -136,7 +138,7 @@ below are the ones it *cannot* reach.
 | H8 | A client behind HTTP Basic auth (ruTorrent, Tixati) | Stored credentials are supplied; no browser auth prompt appears |
 | H9 | Icon click with each `iconClickAction` setting | Same as rows A6–A8 on Chrome |
 | H10 | Options and popup side by side with Chrome | Identical layout, colours and fonts in both light and dark themes |
-| H11 | Rows A9–A11 | Same as on Chrome, and the popup stays open |
+| H11 | Rows A9–A13 | Same as on Chrome, and the popup stays open |
 
 ## What to record
 

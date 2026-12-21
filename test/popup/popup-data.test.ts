@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { loadPopupData, submitTorrent } from "../../src/popup/popup-data";
+import { loadPopupData, submitTorrent, submitTorrentWithDefaults } from "../../src/popup/popup-data";
 import { saveBufferedTorrent } from "../../src/util/buffered-torrent";
 import { AddTorrentMessageWithLabelAndDir } from "../../src/models/messages";
 import { Client } from "../../src/models/clients";
-import { makeMagnetTorrent, makeWebUISettings } from "../helpers/fixtures";
+import { makeFileSelection, makeMagnetTorrent, makeWebUISettings } from "../helpers/fixtures";
 import { callArgs } from "../helpers/assert";
 
 const park = (webUiOverrides = {}, torrentOverrides = {}) =>
@@ -207,5 +207,29 @@ describe("message payload", () => {
 
         const serialized = JSON.stringify(callArgs(chrome.runtime.sendMessage as any, 0)[0]);
         expect(serialized).not.toContain("magnet:");
+    });
+});
+
+describe("submitTorrentWithDefaults", () => {
+    it("applies the auto rules and defaults without touching the stored labels", async () => {
+        (chrome.runtime.sendMessage as any).mockResolvedValue({});
+        await park({
+            defaultDir: "/media",
+            addPaused: true,
+            labels: ["movies"],
+            dirs: ["/other"],
+            autoLabelDirSettings: [{ criteria: [{ field: "torrentName", value: "Cool" }], label: "cool", dir: null }],
+        });
+        const fileSelection = makeFileSelection();
+
+        await submitTorrentWithDefaults((await loadPopupData())!, fileSelection);
+
+        expect(callArgs(chrome.runtime.sendMessage as any, 0)[0]).toEqual({
+            action: AddTorrentMessageWithLabelAndDir.action,
+            webUiId: "w1",
+            config: { label: "cool", dir: "/media", addPaused: true, fileSelection },
+            labels: ["movies"],
+            directories: ["/other"],
+        });
     });
 });

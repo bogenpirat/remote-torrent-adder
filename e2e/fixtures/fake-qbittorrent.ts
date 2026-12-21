@@ -16,6 +16,7 @@ export interface FakeQBittorrentOptions {
     addResponse?: "Ok." | "Fails.";
     addStatus?: number;
     loginStatus?: number;
+    fileCount?: number;
 }
 
 export class FakeQBittorrent {
@@ -30,6 +31,7 @@ export class FakeQBittorrent {
             addResponse: options.addResponse ?? "Ok.",
             addStatus: options.addStatus ?? 200,
             loginStatus: options.loginStatus ?? 200,
+            fileCount: options.fileCount ?? 1,
         };
     }
 
@@ -95,6 +97,16 @@ export class FakeQBittorrent {
         }
         if (path === "/api/v2/torrents/add") {
             return [this.options.addStatus, this.options.addResponse];
+        }
+        if (path === "/api/v2/torrents/info") {
+            const hash = new URL(req.url ?? "", this.baseUrl).searchParams.get("hashes");
+            return [200, JSON.stringify([{ hash }])];
+        }
+        if (path === "/api/v2/torrents/files") {
+            return [200, JSON.stringify(Array.from({ length: this.options.fileCount }, (_, index) => ({ index })))];
+        }
+        if (path === "/api/v2/torrents/filePrio" || path === "/api/v2/torrents/start") {
+            return [200, ""];
         }
         if (path === "/api/v2/torrents/createCategory" || path === "/api/v2/torrents/setCategory") {
             return [200, ""];

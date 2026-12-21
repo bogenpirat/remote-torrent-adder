@@ -2,10 +2,10 @@ import { describe, it, expect } from "vitest";
 import { buildFileTree, type FileTreeFolder, filterFiles, listChildren } from "../../src/util/file-tree";
 
 const FILES = [
-    { path: ["Extras", "making-of.mkv"], size: 40 },
-    { path: ["movie.mkv"], size: 100 },
-    { path: ["Extras", "Stills", "10.jpg"], size: 1 },
-    { path: ["Extras", "Stills", "9.jpg"], size: 1 },
+    { index: 0, path: ["Extras", "making-of.mkv"], size: 40 },
+    { index: 1, path: ["movie.mkv"], size: 100 },
+    { index: 2, path: ["Extras", "Stills", "10.jpg"], size: 1 },
+    { index: 3, path: ["Extras", "Stills", "9.jpg"], size: 1 },
 ];
 
 function folderNamed(parent: FileTreeFolder, name: string): FileTreeFolder {
@@ -26,10 +26,17 @@ describe("buildFileTree", () => {
         expect(folderNamed(extras, "Stills")).toMatchObject({ size: 2, fileCount: 2 });
     });
 
+    it("knows the indexes of all files below a folder", () => {
+        const root = buildFileTree(FILES);
+
+        expect(root.fileIndexes).toEqual([0, 1, 2, 3]);
+        expect(folderNamed(root, "Extras").fileIndexes).toEqual([0, 2, 3]);
+    });
+
     it("treats names that collide with object internals as ordinary names", () => {
         const root = buildFileTree([
-            { path: ["__proto__", "a.txt"], size: 1 },
-            { path: ["constructor", "b.txt"], size: 2 },
+            { index: 0, path: ["__proto__", "a.txt"], size: 1 },
+            { index: 1, path: ["constructor", "b.txt"], size: 2 },
         ]);
 
         expect(listChildren(root).map(node => node.name)).toEqual(["constructor", "__proto__"]);
@@ -37,7 +44,7 @@ describe("buildFileTree", () => {
 
     it("copes with extremely deep paths", () => {
         const depth = 20_000;
-        const root = buildFileTree([{ path: Array.from({ length: depth }, () => "d"), size: 1 }]);
+        const root = buildFileTree([{ index: 0, path: Array.from({ length: depth }, () => "d"), size: 1 }]);
         expect(root.fileCount).toBe(1);
     });
 });

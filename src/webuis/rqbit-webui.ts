@@ -1,5 +1,6 @@
 import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
 import { type ConnectionTestResult, type TorrentAddingResult, TorrentWebUI } from "../models/webui";
+import { listWantedIndexes } from "../util/file-selection";
 
 export class RqbitWebUI extends TorrentWebUI {
     public override testConnection(): Promise<ConnectionTestResult> {
@@ -11,6 +12,7 @@ export class RqbitWebUI extends TorrentWebUI {
             const url = this.createBaseUrl() + "/torrents" + this.createQueryString(config);
             const response = await this.fetch(url, this.createTorrentFetchOptions(torrent));
             const responseBody = await response.text();
+            this.verifyFileSelection(responseBody, config);
             if (this.getAddPaused(config)) {
                 await this.pauseTorrent(JSON.parse(responseBody).id);
             }
@@ -28,8 +30,22 @@ export class RqbitWebUI extends TorrentWebUI {
             params.append("output_folder", dir);
         }
 
+        if (config.fileSelection) {
+            params.append("only_files", listWantedIndexes(config.fileSelection).join(","));
+        }
+
         const query = params.toString();
         return query ? `?${query}` : "";
+    }
+
+    private verifyFileSelection(responseBody: string, { fileSelection }: TorrentUploadConfig): void {
+        if (!fileSelection) {
+            return;
+        }
+        const files: { included?: boolean }[] = JSON.parse(responseBody).details?.files ?? [];
+        if (fileSelection.unwantedIndexes.some(index => files[index]?.included)) {
+            throw new Error("The torrent is already in rqbit; its files were left as they are");
+        }
     }
 
     private async pauseTorrent(id: number): Promise<void> {
@@ -56,6 +72,10 @@ export class RqbitWebUI extends TorrentWebUI {
             headers["Authorization"] = "Basic " + btoa(`${this._settings.username}:${this._settings.password}`);
         }
         return headers;
+    }
+
+    override get isPartialAddSupported(): boolean {
+        return true;
     }
 
     get isLabelSupported(): boolean {

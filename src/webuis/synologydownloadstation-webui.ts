@@ -1,5 +1,7 @@
-import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
+import { type Torrent, type TorrentFileSelection, type TorrentUploadConfig } from "../models/torrent";
 import { type ConnectionTestResult, type TorrentAddingResult, TorrentWebUI } from "../models/webui";
+import { toClientFileIndexes } from "../util/file-selection";
+import { pollFor } from "../util/poll";
 
 interface SynologyApiInfo {
     path: string;
@@ -13,6 +15,7 @@ const INFO_API = "SYNO.API.Info";
 const AUTH_API = "SYNO.API.Auth";
 const TASK_API = "SYNO.DownloadStation.Task";
 const TASK2_API = "SYNO.DownloadStation2.Task";
+const TASK_FILES_API = "SYNO.DownloadStation2.Task.BT.File";
 
 const COMMON_ERRORS: Record<number, string> = {
     100: "Unknown error",
@@ -84,6 +87,10 @@ export class SynologyDownloadStationWebUI extends TorrentWebUI {
             const apis = await this.discoverApis();
             const sessionId = await this.login(apis);
 
+            if (config.fileSelection) {
+                return await this.createPartialTask(apis, sessionId, torrent, config, config.fileSelection);
+            }
+
             const modernApi = apis[TASK2_API];
             if (modernApi) {
                 return await this.createTaskWithModernApi(modernApi, sessionId, torrent, config);
@@ -92,6 +99,64 @@ export class SynologyDownloadStationWebUI extends TorrentWebUI {
         } catch (error) {
             return this.toFailureResult(error);
         }
+    }
+
+    private async createPartialTask(
+        apis: SynologyApiInfoMap,
+        sessionId: string,
+        torrent: Torrent,
+        config: TorrentUploadConfig,
+        fileSelection: TorrentFileSelection,
+    ): Promise<TorrentAddingResult> {
+        const filesApi = this.requireApi(apis, TASK_FILES_API);
+        const response = await this.uploadTorrentWithModernApi(this.requireApi(apis, TASK2_API), sessionId, torrent, config);
+        const responseText = await response.text();
+        const result = this.parseAddingResult(response.status, responseText, TASK_ERRORS);
+        if (result.success) {
+            await this.selectFilesOfAddedTorrent("all of them are being downloaded", () =>
+                this.skipFiles(filesApi, sessionId, JSON.parse(responseText).data?.task_id?.[0], fileSelection));
+        }
+        return result;
+    }
+
+    private async skipFiles(info: SynologyApiInfo, sessionId: string, taskId: unknown, fileSelection: TorrentFileSelection): Promise<void> {
+        if (typeof taskId !== "string") {
+            throw new Error("Download Station did not report the new task's id");
+        }
+        const files = await pollFor("Download Station to list the torrent's files", async () => {
+            const data = await this.callTaskFilesApi(info, sessionId, "list", { task_id: taskId, offset: 0, limit: -1 });
+            return data?.items?.length ? data.items : null;
+        });
+        await this.callTaskFilesApi(info, sessionId, "set", {
+            task_id: taskId,
+            index: toClientFileIndexes(fileSelection, files.length).map(position => files[position]?.index ?? position),
+            wanted: false,
+        });
+    }
+
+    private async callTaskFilesApi(
+        info: SynologyApiInfo,
+        sessionId: string,
+        method: string,
+        parameters: Record<string, unknown>,
+    ): Promise<{ items?: { index?: number }[] } | undefined> {
+        const encodedParameters = Object.entries(parameters).map(([name, value]) => [name, JSON.stringify(value)]);
+        const response = await this.fetch(`${this.createBaseUrl()}/webapi/${info.path}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=utf-8" },
+            body: new URLSearchParams({
+                ...Object.fromEntries(encodedParameters),
+                api: TASK_FILES_API,
+                version: String(Math.min(info.maxVersion, 2)),
+                method,
+                _sid: sessionId,
+            }),
+        });
+        const json = await response.json();
+        if (json?.success !== true) {
+            throw new Error(this.describeError(json?.error?.code, TASK_ERRORS));
+        }
+        return json.data;
     }
 
     private async discoverApis(): Promise<SynologyApiInfoMap> {
@@ -103,7 +168,7 @@ export class SynologyDownloadStationWebUI extends TorrentWebUI {
             api: INFO_API,
             version: "1",
             method: "query",
-            query: [AUTH_API, TASK_API, TASK2_API].join(","),
+            query: [AUTH_API, TASK_API, TASK2_API, TASK_FILES_API].join(","),
         });
         const response = await this.fetch(`${this.createBaseUrl()}/webapi/query.cgi?${params.toString()}`);
         const json = await response.json();
@@ -159,15 +224,12 @@ export class SynologyDownloadStationWebUI extends TorrentWebUI {
         torrent: Torrent,
         config: TorrentUploadConfig,
     ): Promise<TorrentAddingResult> {
-        const url = `${this.createBaseUrl()}/webapi/${info.path}`;
-        const version = String(Math.min(info.maxVersion, 2));
-        const destination = this.resolveDestination(config);
-
         if (torrent.isMagnet) {
+            const destination = this.resolveDestination(config);
             const params = new URLSearchParams({
                 _sid: sessionId,
                 api: TASK2_API,
-                version,
+                version: String(Math.min(info.maxVersion, 2)),
                 method: "create",
                 type: "url",
                 url: torrent.data as string,
@@ -176,12 +238,25 @@ export class SynologyDownloadStationWebUI extends TorrentWebUI {
             if (destination) {
                 params.append("destination", destination);
             }
-            return this.toTorrentAddingResult(await this.fetch(`${url}?${params.toString()}`), TASK_ERRORS);
+            return this.toTorrentAddingResult(
+                await this.fetch(`${this.createBaseUrl()}/webapi/${info.path}?${params.toString()}`),
+                TASK_ERRORS,
+            );
         }
 
+        return this.toTorrentAddingResult(await this.uploadTorrentWithModernApi(info, sessionId, torrent, config), TASK_ERRORS);
+    }
+
+    private uploadTorrentWithModernApi(
+        info: SynologyApiInfo,
+        sessionId: string,
+        torrent: Torrent,
+        config: TorrentUploadConfig,
+    ): Promise<Response> {
+        const destination = this.resolveDestination(config);
         const payload = new FormData();
         payload.append("api", TASK2_API);
-        payload.append("version", version);
+        payload.append("version", String(Math.min(info.maxVersion, 2)));
         payload.append("method", "create");
         payload.append("type", '"file"');
         payload.append("file", '["fileData"]');
@@ -191,8 +266,8 @@ export class SynologyDownloadStationWebUI extends TorrentWebUI {
         }
         payload.append("fileData", new File([torrent.data as Blob], torrent.name, { type: "application/x-bittorrent" }));
 
-        const uploadUrl = `${url}?${new URLSearchParams({ _sid: sessionId }).toString()}`;
-        return this.toTorrentAddingResult(await this.fetch(uploadUrl, { method: "POST", body: payload }), TASK_ERRORS);
+        const uploadUrl = `${this.createBaseUrl()}/webapi/${info.path}?${new URLSearchParams({ _sid: sessionId }).toString()}`;
+        return this.fetch(uploadUrl, { method: "POST", body: payload });
     }
 
     private async createTaskWithLegacyApi(
@@ -237,22 +312,24 @@ export class SynologyDownloadStationWebUI extends TorrentWebUI {
     }
 
     private async toTorrentAddingResult(response: Response, errors: Record<number, string>): Promise<TorrentAddingResult> {
-        const responseText = await response.text();
+        return this.parseAddingResult(response.status, await response.text(), errors);
+    }
 
+    private parseAddingResult(httpResponseCode: number, responseText: string, errors: Record<number, string>): TorrentAddingResult {
         let json: { success?: boolean; error?: { code?: number } };
         try {
             json = JSON.parse(responseText);
         } catch {
-            return { success: false, httpResponseCode: response.status, httpResponseBody: responseText };
+            return { success: false, httpResponseCode, httpResponseBody: responseText };
         }
 
         if (json?.success === true) {
-            return { success: true, httpResponseCode: response.status, httpResponseBody: null };
+            return { success: true, httpResponseCode, httpResponseBody: null };
         }
 
         return {
             success: false,
-            httpResponseCode: response.status,
+            httpResponseCode,
             httpResponseBody: this.describeError(json?.error?.code, errors),
         };
     }
@@ -278,6 +355,10 @@ export class SynologyDownloadStationWebUI extends TorrentWebUI {
             return "Unknown error";
         }
         return errors[code] ?? COMMON_ERRORS[code] ?? `Unknown error ${code}`;
+    }
+
+    override get isPartialAddSupported(): boolean {
+        return true;
     }
 
     get isLabelSupported(): boolean {
