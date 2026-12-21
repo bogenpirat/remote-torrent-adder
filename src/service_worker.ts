@@ -8,6 +8,7 @@ import { loadWebUis } from './util/webuis';
 import { clearDynamicRules } from './util/utils';
 import { registerCorsCircumventionForWebUis } from './util/cors-tricks';
 import { registerNotificationButtonListener, registerNotificationClickListener } from './util/notifications';
+import { registerOmniboxListeners } from './util/omnibox';
 
 
 registerMessageListener();
@@ -15,6 +16,7 @@ registerNotificationClickListener();
 registerNotificationButtonListener();
 registerActionClickListener();
 registerContextMenuClickListener();
+registerOmniboxListeners();
 registerAuthenticationListener();
 
 ext.storage.local.onChanged.addListener(
