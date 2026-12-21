@@ -29,8 +29,8 @@ describe("buildTorrentDetails for a .torrent file", () => {
 
         expect(details.name).toBe("Show");
         expect(details.files).toEqual([
-            { path: ["Season 1", "e01.mkv"], size: 3000 },
-            { path: ["readme.txt"], size: 20 },
+            { index: 0, path: ["Season 1", "e01.mkv"], size: 3000 },
+            { index: 1, path: ["readme.txt"], size: 20 },
         ]);
         expect(details.totalSize).toBe(3020);
         expect(details.pieces).toEqual({ count: 3, length: 16384 });
@@ -41,7 +41,7 @@ describe("buildTorrentDetails for a .torrent file", () => {
     it("treats a single-file torrent as one file named after the torrent", async () => {
         const details = await detailsOf({ info: { name: "ubuntu.iso", length: 5000 } });
 
-        expect(details.files).toEqual([{ path: ["ubuntu.iso"], size: 5000 }]);
+        expect(details.files).toEqual([{ index: 0, path: ["ubuntu.iso"], size: 5000 }]);
         expect(details.pieces).toBeNull();
     });
 
@@ -86,14 +86,14 @@ describe("buildTorrentDetails for a .torrent file", () => {
         });
 
         expect(details.files).toHaveLength(2);
-        expect(details.files).toContainEqual({ path: ["CD1", "01.flac"], size: 2500 });
-        expect(details.files).toContainEqual({ path: ["cover.jpg"], size: 10 });
+        expect(details.files).toContainEqual(expect.objectContaining({ path: ["CD1", "01.flac"], size: 2500 }));
+        expect(details.files).toContainEqual(expect.objectContaining({ path: ["cover.jpg"], size: 10 }));
         expect(details.pieces).toEqual({ count: 4, length: 1000 });
         expect(details.infoHashes.v1).toBeNull();
         expect(details.infoHashes.v2).toMatch(/^[0-9a-f]{64}$/);
     });
 
-    it("leaves padding files out of the content", async () => {
+    it("leaves padding files out of the content but keeps every file's position in the torrent", async () => {
         const details = await detailsOf({
             info: {
                 name: "Hybrid",
@@ -101,12 +101,17 @@ describe("buildTorrentDetails for a .torrent file", () => {
                     { length: 100, path: ["a.bin"] },
                     { attr: "p", length: 900, path: [".pad", "900"] },
                     { length: 50, path: ["_____padding_file_0_if you see this file"] },
+                    { length: 7, path: ["b.bin"] },
                 ],
             },
         });
 
-        expect(details.files).toEqual([{ path: ["a.bin"], size: 100 }]);
-        expect(details.totalSize).toBe(100);
+        expect(details.files).toEqual([
+            { index: 0, path: ["a.bin"], size: 100 },
+            { index: 3, path: ["b.bin"], size: 7 },
+        ]);
+        expect(details.paddingFileIndexes).toEqual([1, 2]);
+        expect(details.totalSize).toBe(107);
     });
 
     it("survives malformed entries", async () => {
@@ -119,9 +124,9 @@ describe("buildTorrentDetails for a .torrent file", () => {
 
         expect(details.name).toBe("fallback.torrent");
         expect(details.files).toEqual([
-            { path: ["(unnamed file)"], size: 0 },
-            { path: ["b.nfo"], size: 0 },
-            { path: ["c"], size: 0 },
+            { index: 0, path: ["(unnamed file)"], size: 0 },
+            { index: 1, path: ["b.nfo"], size: 0 },
+            { index: 3, path: ["c"], size: 0 },
         ]);
         expect(details.createdAt).toBeNull();
     });

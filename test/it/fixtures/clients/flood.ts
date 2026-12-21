@@ -1,5 +1,5 @@
 import { Client } from "../../../../src/models/clients";
-import { type ClientProbe, cookiesFrom, trimTrailingSlash } from "../client-probe";
+import { type ClientProbe, cookiesFrom, trimTrailingSlash, wantedNames } from "../client-probe";
 import { waitFor } from "../docker";
 
 const BASE_URL = "http://127.0.0.1:18300";
@@ -70,5 +70,12 @@ export const flood: ClientProbe = {
             paused: status.includes("stopped"),
             raw: torrent,
         };
+    },
+
+    async wantedFiles(infoHash) {
+        const cookie = await login();
+        const response = await fetch(`${BASE_URL}/api/torrents/${infoHash.toUpperCase()}/contents`, { headers: { Cookie: cookie ?? "" } });
+        const files = (await response.json()) as { path: string; priority: number }[];
+        return wantedNames(files, file => file.path, file => file.priority > 0);
     },
 };

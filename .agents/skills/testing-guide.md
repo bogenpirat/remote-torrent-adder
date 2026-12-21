@@ -176,6 +176,7 @@ For a structured pre-release or post-refactor pass, use `smoke-test-matrix.md`. 
 2. Open **Add to Remote WebUI** and pick a server
 3. Torrent should be added directly without opening popup, unless that server has the per-torrent selector enabled
 4. Pick **View torrent details** instead: the popup shows the content and nothing is added
+5. On a `.torrent` link, pick **Add partially** and a server: deselect some files, add, and check in the client that only the others are downloaded
 
 #### Options page
 1. Right-click the extension icon → Options. Left-clicking the icon does whatever `iconClickAction` is set to — opening the primary WebUI in a new tab (the default), showing the WebUI picker, or showing the page's links — never the options page

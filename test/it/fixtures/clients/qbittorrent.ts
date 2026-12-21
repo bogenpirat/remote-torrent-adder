@@ -1,5 +1,5 @@
 import { Client } from "../../../../src/models/clients";
-import { type ClientProbe, cookiesFrom, trimTrailingSlash } from "../client-probe";
+import { type ClientProbe, cookiesFrom, trimTrailingSlash, wantedNames } from "../client-probe";
 import { composeLogs, waitFor } from "../docker";
 
 const BASE_URL = "http://127.0.0.1:18080";
@@ -69,5 +69,12 @@ export const qbittorrent: ClientProbe = {
             paused: /^(stopped|paused)/.test(torrent.state as string),
             raw: torrent,
         };
+    },
+
+    async wantedFiles(infoHash) {
+        const cookie = await login(USERNAME, PASSWORD);
+        const response = await fetch(`${BASE_URL}/api/v2/torrents/files?hash=${infoHash}`, { headers: { Cookie: cookie ?? "" } });
+        const files = (await response.json()) as { name: string; priority: number }[];
+        return wantedNames(files, file => file.name, file => file.priority > 0);
     },
 };

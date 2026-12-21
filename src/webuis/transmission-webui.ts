@@ -16,6 +16,9 @@ export class TransmissionWebUI extends TorrentWebUI {
             const responseText = await response.text();
             const responseData = JSON.parse(responseText);
             const success = responseData["result"] === "success";
+            if (success && config.fileSelection && responseData["arguments"]?.["torrent-duplicate"]) {
+                throw new Error("The torrent is already in Transmission; its files were left as they are");
+            }
             const label = this.getLabel(config);
             if (success && label) {
                 const addedArguments: Record<string, { hashString?: string }> = responseData["arguments"];
@@ -78,7 +81,7 @@ export class TransmissionWebUI extends TorrentWebUI {
     }
 
     private async createTorrentFetchOptions(torrent: Torrent, config: TorrentUploadConfig, transmissionSessionId: string): Promise<RequestInit> {
-        const payload: Record<string, string | Record<string, string | boolean>> = {
+        const payload: Record<string, string | Record<string, string | boolean | number[]>> = {
             method: "torrent-add",
             arguments: {}
         };
@@ -102,6 +105,10 @@ export class TransmissionWebUI extends TorrentWebUI {
             payload["arguments"]["paused"] = addPaused;
         }
 
+        if (config.fileSelection) {
+            payload["arguments"]["files-unwanted"] = config.fileSelection.unwantedIndexes;
+        }
+
         return {
             method: "POST",
             headers: {
@@ -110,6 +117,10 @@ export class TransmissionWebUI extends TorrentWebUI {
             },
             body: JSON.stringify(payload)
         };
+    }
+
+    override get isPartialAddSupported(): boolean {
+        return true;
     }
 
     get isLabelSupported(): boolean {

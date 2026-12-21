@@ -19,6 +19,14 @@ export interface ClientProbe {
     addsUnresolvedMagnets?: boolean;
     prepare(): Promise<void>;
     find(infoHash: string): Promise<TorrentState | null>;
+    wantedFiles(infoHash: string): Promise<string[]>;
+}
+
+export function wantedNames<T>(files: T[], path: (file: T) => string, isWanted: (file: T) => boolean): string[] {
+    return files
+        .filter(file => isWanted(file) && !path(file).includes(".pad"))
+        .map(file => path(file).split("/").at(-1) ?? "")
+        .sort();
 }
 
 export function trimTrailingSlash(path: string | null | undefined): string | null {

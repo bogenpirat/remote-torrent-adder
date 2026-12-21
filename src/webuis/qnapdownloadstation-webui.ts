@@ -1,5 +1,8 @@
-import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
+import { type Torrent, type TorrentFileSelection, type TorrentUploadConfig } from "../models/torrent";
 import { type ConnectionTestResult, type TorrentAddingResult, TorrentWebUI } from "../models/webui";
+import { toClientFileIndexes } from "../util/file-selection";
+import { requireInfoHash } from "../util/info-hash";
+import { pollFor } from "../util/poll";
 
 export class QNAPDownloadStationWebUI extends TorrentWebUI {
     public override async testConnection(): Promise<ConnectionTestResult> {
@@ -26,14 +29,42 @@ export class QNAPDownloadStationWebUI extends TorrentWebUI {
 
             const responseText = await response.text();
             const errorCode = JSON.parse(responseText)["error"];
+            const success = errorCode === 0 || errorCode === 8196;
+            const { fileSelection } = config;
+            if (success && fileSelection) {
+                await this.selectFilesOfAddedTorrent("all of them are being downloaded", () =>
+                    this.skipFiles(sessionId, torrent, fileSelection));
+            }
             return {
-                success: errorCode === 0 || errorCode === 8196,
+                success,
                 httpResponseCode: response.status,
                 httpResponseBody: responseText,
             };
         } catch (error) {
             return this.toFailureResult(error);
         }
+    }
+
+    private async skipFiles(sessionId: string, torrent: Torrent, fileSelection: TorrentFileSelection): Promise<void> {
+        const hash = await requireInfoHash(torrent);
+        const files = await pollFor("Download Station to list the torrent's files", async () => {
+            const tasks = await this.callTaskApi<{ files?: { no: number }[] }[]>("GetFile", { sid: sessionId, hash });
+            return tasks?.[0]?.files?.length ? tasks[0].files : null;
+        });
+        await Promise.all(toClientFileIndexes(fileSelection, files.length).map(position =>
+            this.callTaskApi("SetFile", { sid: sessionId, hash, index: String(files[position]?.no ?? position), priority: "0" })));
+    }
+
+    private async callTaskApi<T>(method: string, fields: Record<string, string>): Promise<T | undefined> {
+        const response = await this.fetch(`${this.createQNAPDownloadStationBaseUrl()}/Task/${method}`, {
+            method: "POST",
+            body: new URLSearchParams(fields)
+        });
+        const { error, reason, data } = await response.json();
+        if (error !== 0) {
+            throw new Error(`Task/${method} failed with error ${error} ${reason ?? ""}`.trim());
+        }
+        return data;
     }
 
     private createQNAPDownloadStationBaseUrl(): string {
@@ -80,6 +111,10 @@ export class QNAPDownloadStationWebUI extends TorrentWebUI {
             method: 'POST',
             body: payload
         } as RequestInit;
+    }
+
+    override get isPartialAddSupported(): boolean {
+        return true;
     }
 
     get isLabelSupported(): boolean {

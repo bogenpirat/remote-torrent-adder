@@ -1,5 +1,5 @@
 import { Client } from "../../../../src/models/clients";
-import { type ClientProbe, cookiesFrom, trimTrailingSlash } from "../client-probe";
+import { type ClientProbe, cookiesFrom, trimTrailingSlash, wantedNames } from "../client-probe";
 import { waitFor } from "../docker";
 
 const JSON_URL = "http://127.0.0.1:18112/json";
@@ -70,5 +70,14 @@ export const deluge: ClientProbe = {
             paused: torrent.state === "Paused",
             raw: torrent,
         };
+    },
+
+    async wantedFiles(infoHash) {
+        const session = await DelugeSession.login();
+        const { files, file_priorities: priorities } = (await session.call("core.get_torrent_status", infoHash, ["files", "file_priorities"])) as {
+            files: { index: number; path: string }[];
+            file_priorities: number[];
+        };
+        return wantedNames(files, file => file.path, file => (priorities[file.index] ?? 0) > 0);
     },
 };

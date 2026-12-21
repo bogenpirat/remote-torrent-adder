@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { type AddressInfo } from "node:net";
 
 export const TORRENT_NAME = "sample";
+export const MULTI_FILE_TORRENT_NAME = "sample-pack";
 
 export function buildTorrentFile(): Buffer {
     return Buffer.from(
@@ -13,6 +14,24 @@ export function buildTorrentFile(): Buffer {
                 "piece length": 16384,
                 pieces: Buffer.alloc(20, 1),
                 length: 1024,
+            },
+        }),
+    );
+}
+
+export function buildMultiFileTorrent(): Buffer {
+    return Buffer.from(
+        bencode.encode({
+            announce: "http://tracker.invalid/announce",
+            info: {
+                name: MULTI_FILE_TORRENT_NAME,
+                "piece length": 16384,
+                pieces: Buffer.alloc(20, 1),
+                files: [
+                    { length: 512, path: ["movie.mkv"] },
+                    { length: 256, path: ["Extras", "sample.mkv"] },
+                    { length: 128, path: ["Extras", "readme.txt"] },
+                ],
             },
         }),
     );
@@ -34,10 +53,14 @@ export class StaticSite {
     port = 0;
 
     async start(): Promise<void> {
-        const torrent = buildTorrentFile();
+        const torrents: Record<string, Buffer> = {
+            "/files/sample.torrent": buildTorrentFile(),
+            "/files/sample-pack.torrent": buildMultiFileTorrent(),
+        };
         this.server = createServer((req, res) => {
-            const path = (req.url ?? "/").split("?")[0];
-            if (path === "/files/sample.torrent") {
+            const path = (req.url ?? "/").split("?")[0] ?? "";
+            const torrent = torrents[path];
+            if (torrent) {
                 res.writeHead(200, { "Content-Type": "application/x-bittorrent" });
                 res.end(torrent);
                 return;

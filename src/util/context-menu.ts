@@ -4,7 +4,7 @@ import OnClickData = chrome.contextMenus.OnClickData;
 import Tab = chrome.tabs.Tab;
 import { type IPreAddTorrentMessage, PreAddTorrentMessage } from "../models/messages";
 import { type TorrentDownloadContext } from "./download";
-import { addTorrentToWebUiById, dispatchPreAddTorrent, dispatchTorrentDetails } from "./messaging";
+import { addTorrentToWebUiById, dispatchPartialAdd, dispatchPreAddTorrent, dispatchTorrentDetails } from "./messaging";
 import { loadWebUis } from "./webuis";
 
 const PARENT_MENU_ID = "server-main";
@@ -12,7 +12,10 @@ const SEND_ALL_MENU_ID = "server-all";
 const SEPARATOR_MENU_ID = "sendall-separator";
 const DETAILS_SEPARATOR_MENU_ID = "details-separator";
 const DETAILS_MENU_ID = "torrent-details";
+const PARTIAL_MENU_ID = "partial-main";
 const PER_SERVER_MENU_PREFIX = "server-";
+const PARTIAL_PER_SERVER_MENU_PREFIX = "partial-server-";
+const TORRENT_FILE_URL_PATTERNS = ["*://*/*"];
 
 export function registerContextMenuClickListener(): void {
     ext.contextMenus.onClicked.addListener((onClickData: OnClickData, tab?: Tab) => {
@@ -60,12 +63,35 @@ async function rebuildContextMenu(allWebUis: TorrentWebUI[]): Promise<void> {
 
     if (allWebUis.length > 0) {
         createMenuItem({ id: DETAILS_SEPARATOR_MENU_ID, type: "separator", contexts: ["link"], parentId: PARENT_MENU_ID });
+        createPartialAddMenu(allWebUis);
     }
     createMenuItem({
         id: DETAILS_MENU_ID,
         title: "View torrent details",
         contexts: ["link"],
         parentId: PARENT_MENU_ID
+    });
+}
+
+function createPartialAddMenu(allWebUis: TorrentWebUI[]): void {
+    createMenuItem({
+        id: PARTIAL_MENU_ID,
+        title: "Add partially",
+        contexts: ["link"],
+        targetUrlPatterns: TORRENT_FILE_URL_PATTERNS,
+        parentId: PARENT_MENU_ID
+    });
+
+    allWebUis.forEach((webUi, index) => {
+        const title = webUi.name || "Unnamed WebUI";
+        createMenuItem({
+            id: `${PARTIAL_PER_SERVER_MENU_PREFIX}${index}`,
+            title: webUi.isPartialAddSupported ? title : `${title} (not supported)`,
+            enabled: webUi.isPartialAddSupported,
+            contexts: ["link"],
+            targetUrlPatterns: TORRENT_FILE_URL_PATTERNS,
+            parentId: PARTIAL_MENU_ID
+        });
     });
 }
 
@@ -86,7 +112,8 @@ async function handleContextMenuClick(onClickData: OnClickData, tab?: Tab): Prom
         await dispatchTorrentDetails(url, await resolveWindowId(tab), context);
         return;
     }
-    if (!menuItemId.startsWith(PER_SERVER_MENU_PREFIX)) {
+    const isPartialAdd = menuItemId.startsWith(PARTIAL_PER_SERVER_MENU_PREFIX);
+    if (!isPartialAdd && !menuItemId.startsWith(PER_SERVER_MENU_PREFIX)) {
         return;
     }
 
@@ -97,6 +124,10 @@ async function handleContextMenuClick(onClickData: OnClickData, tab?: Tab): Prom
     }
 
     const [singleTarget] = targetWebUis;
+    if (isPartialAdd && singleTarget) {
+        await dispatchPartialAdd(singleTarget, url, await resolveWindowId(tab), context);
+        return;
+    }
     if (targetWebUis.length === 1 && singleTarget) {
         const preAddTorrentMessage: IPreAddTorrentMessage = {
             action: PreAddTorrentMessage.action,
@@ -114,7 +145,7 @@ function resolveTargetWebUis(menuItemId: string, allWebUis: TorrentWebUI[]): Tor
     if (menuItemId === SEND_ALL_MENU_ID) {
         return allWebUis;
     }
-    const index = Number.parseInt(menuItemId.slice(PER_SERVER_MENU_PREFIX.length), 10);
+    const index = Number.parseInt(menuItemId.slice(menuItemId.lastIndexOf("-") + 1), 10);
     const webUiAtIndex = Number.isInteger(index) ? allWebUis[index] : undefined;
     return webUiAtIndex ? [webUiAtIndex] : [];
 }

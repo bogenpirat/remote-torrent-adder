@@ -24,6 +24,7 @@ const UNNAMED_FILE = "(unnamed file)";
 const BITCOMET_PADDING_PREFIX = "_____padding_file_";
 
 export interface TorrentContentFile {
+    index: number;
     path: string[];
     size: number;
 }
@@ -38,6 +39,7 @@ export interface TorrentDetails {
     isMagnet: boolean;
     isPrivate: boolean;
     files: TorrentContentFile[];
+    paddingFileIndexes: number[];
     totalSize: number | null;
     pieces: TorrentPieces | null;
     infoHashes: InfoHashes;
@@ -64,6 +66,7 @@ function buildDetailsFromMagnetLink(magnetLink: string, name: string): TorrentDe
         isMagnet: true,
         isPrivate: false,
         files: [],
+        paddingFileIndexes: [],
         totalSize: parseDeclaredSize(parameters.get("xl")),
         pieces: null,
         infoHashes: parseInfoHashesFromMagnetLink(magnetLink),
@@ -84,6 +87,7 @@ async function buildDetailsFromDecodedData(data: DecodedTorrent, fallbackName: s
         isMagnet: false,
         isPrivate: parsePrivateFlagFromDecodedTorrentData(data),
         files,
+        paddingFileIndexes: parsePaddingFileIndexes(data),
         totalSize: files.reduce((total, file) => total + file.size, 0),
         pieces: parsePieces(data, files),
         infoHashes: await computeInfoHashes(data),
@@ -99,18 +103,22 @@ async function buildDetailsFromDecodedData(data: DecodedTorrent, fallbackName: s
 function parseContentFiles(data: DecodedTorrent, name: string): TorrentContentFile[] {
     const info = toInfo(data);
     if (Array.isArray(info?.files)) {
-        return info.files.filter(isBencodeDictionary).filter(file => !isPaddingFile(file)).map(toContentFile);
+        return info.files.flatMap((file, index) => !isBencodeDictionary(file) || isPaddingFile(file) ? [] : [toContentFile(file, index)]);
     }
     const fileTree = info?.["file tree"];
     if (info?.["length"] === undefined && isBencodeDictionary(fileTree)) {
         return collectFileTree(fileTree);
     }
-    return [{ path: [name], size: toSize(info?.["length"]) }];
+    return [{ index: 0, path: [name], size: toSize(info?.["length"]) }];
 }
 
-function toContentFile(file: BencodeDictionary): TorrentContentFile {
+function parsePaddingFileIndexes(data: DecodedTorrent): number[] {
+    return toList(toInfo(data)?.files).flatMap((file, index) => isBencodeDictionary(file) && isPaddingFile(file) ? [index] : []);
+}
+
+function toContentFile(file: BencodeDictionary, index: number): TorrentContentFile {
     const path = toTexts(file["path"]).filter(segment => segment.length > 0);
-    return { path: path.length > 0 ? path : [UNNAMED_FILE], size: toSize(file["length"]) };
+    return { index, path: path.length > 0 ? path : [UNNAMED_FILE], size: toSize(file["length"]) };
 }
 
 function isPaddingFile(file: BencodeDictionary): boolean {
@@ -132,7 +140,7 @@ function collectFileTree(root: BencodeDictionary): TorrentContentFile[] {
             if (segment !== "") {
                 pending.push({ path: [...current.path, segment], node: child });
             } else if (current.path.length > 0 && !hasPaddingAttribute(child)) {
-                files.push({ path: current.path, size: toSize(child["length"]) });
+                files.push({ index: files.length, path: current.path, size: toSize(child["length"]) });
             }
         }
     }

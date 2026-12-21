@@ -1,5 +1,5 @@
 import { Client } from "../../../../src/models/clients";
-import { basicAuth, type ClientProbe, trimTrailingSlash } from "../client-probe";
+import { basicAuth, type ClientProbe, trimTrailingSlash, wantedNames } from "../client-probe";
 import { waitFor } from "../docker";
 
 const BASE_URL = "http://127.0.0.1:18081";
@@ -9,6 +9,9 @@ const PASSWORD = "rta-it-pass";
 const STATE = 3;
 const LABEL = 14;
 const DIRECTORY = 35;
+
+const FILE_PATH = 0;
+const FILE_PRIORITY = 4;
 
 export const rutorrent: ClientProbe = {
     profile: "rutorrent",
@@ -43,5 +46,15 @@ export const rutorrent: ClientProbe = {
             paused: torrent[STATE] === "0",
             raw: { fields: torrent },
         };
+    },
+
+    async wantedFiles(infoHash) {
+        const response = await fetch(`${BASE_URL}/plugins/httprpc/action.php`, {
+            method: "POST",
+            headers: basicAuth(USERNAME, PASSWORD),
+            body: new URLSearchParams({ mode: "fls", hash: infoHash.toUpperCase() }),
+        });
+        const files = (await response.json()) as string[][];
+        return wantedNames(files, file => file[FILE_PATH] ?? "", file => Number(file[FILE_PRIORITY]) > 0);
     },
 };

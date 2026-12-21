@@ -1,5 +1,7 @@
-import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
+import { type Torrent, type TorrentFileSelection, type TorrentUploadConfig } from "../models/torrent";
 import { type ClientSpecificSettingDescriptor, type ConnectionTestResult, type TorrentAddingResult, TorrentWebUI } from "../models/webui";
+import { requireInfoHash } from "../util/info-hash";
+import { pollFor } from "../util/poll";
 
 const CLIENT_SPECIFIC_SETTINGS: ReadonlyArray<ClientSpecificSettingDescriptor> = [
     {
@@ -19,7 +21,8 @@ export class RuTorrentWebUI extends TorrentWebUI {
 
     public override async sendTorrent(torrent: Torrent, config: TorrentUploadConfig): Promise<TorrentAddingResult> {
         try {
-            const url = this.createRutorrentBaseUrl(config);
+            const { fileSelection } = config;
+            const url = this.createRutorrentBaseUrl(fileSelection ? { ...config, addPaused: true } : config);
             let payload: string | FormData;
             let headers: Record<string, string> = {};
 
@@ -33,6 +36,10 @@ export class RuTorrentWebUI extends TorrentWebUI {
             const response = await this.fetch(url, { method: 'POST', headers, body: payload });
             const responseBody = await response.text();
             const success = /result\[\]=Success/.test(response.url) || /addTorrentSuccess/.test(responseBody);
+            if (success && fileSelection) {
+                await this.selectFilesOfAddedTorrent("it was left stopped", () =>
+                    this.skipFilesAndStart(torrent, fileSelection, !this.getAddPaused(config)));
+            }
             return { success, httpResponseCode: response.status, httpResponseBody: responseBody };
         } catch (error) {
             return this.toFailureResult(error);
@@ -41,15 +48,31 @@ export class RuTorrentWebUI extends TorrentWebUI {
 
     public override async setLabel(infoHash: string, label: string): Promise<TorrentAddingResult> {
         try {
-            const response = await this.fetch(this.createBaseUrl() + "/plugins/httprpc/action.php", {
-                method: "POST",
-                headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                body: `mode=setlabel&hash=${infoHash.toUpperCase()}&v=${encodeURIComponent(encodeURIComponent(label))}`
-            });
+            const response = await this.callHttpRpc(`mode=setlabel&hash=${infoHash.toUpperCase()}&v=${encodeURIComponent(encodeURIComponent(label))}`);
             return { success: true, httpResponseCode: response.status, httpResponseBody: await response.text() };
         } catch (error) {
             return this.toFailureResult(error);
         }
+    }
+
+    private async skipFilesAndStart(torrent: Torrent, { unwantedIndexes }: TorrentFileSelection, start: boolean): Promise<void> {
+        const hash = (await requireInfoHash(torrent)).toUpperCase();
+        await pollFor("ruTorrent to list the torrent's files", async () => {
+            const files = await (await this.callHttpRpc(`mode=fls&hash=${hash}`)).json() as unknown[];
+            return files.length > 0 ? files : null;
+        });
+        await this.callHttpRpc(`mode=setprio&hash=${hash}&s=0&${unwantedIndexes.map(index => `v=${index}`).join("&")}`);
+        if (start) {
+            await this.callHttpRpc(`mode=start&hash=${hash}`);
+        }
+    }
+
+    private callHttpRpc(body: string): Promise<Response> {
+        return this.fetch(this.createBaseUrl() + "/plugins/httprpc/action.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body
+        });
     }
 
     createRutorrentBaseUrl(config: TorrentUploadConfig): string {
@@ -92,6 +115,10 @@ export class RuTorrentWebUI extends TorrentWebUI {
         message.append("torrent_file", blobData, filename);
 
         return message;
+    }
+
+    override get isPartialAddSupported(): boolean {
+        return true;
     }
 
     get isLabelSupported(): boolean {

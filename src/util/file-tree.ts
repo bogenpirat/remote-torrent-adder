@@ -2,6 +2,7 @@ import { type TorrentContentFile } from "./torrent-details";
 
 export interface FileTreeFile {
     kind: "file";
+    index: number;
     name: string;
     size: number;
 }
@@ -11,6 +12,7 @@ export interface FileTreeFolder {
     name: string;
     size: number;
     fileCount: number;
+    fileIndexes: number[];
     folders: Map<string, FileTreeFolder>;
     files: FileTreeFile[];
 }
@@ -38,14 +40,14 @@ export function filterFiles(files: TorrentContentFile[], query: string): Torrent
         .sort((left, right) => right.size - left.size);
 }
 
-function addFile(root: FileTreeFolder, { path, size }: TorrentContentFile): void {
+function addFile(root: FileTreeFolder, { index, path, size }: TorrentContentFile): void {
     let folder = root;
-    countFile(folder, size);
+    countFile(folder, index, size);
     for (const segment of path.slice(0, -1)) {
         folder = openFolder(folder, segment);
-        countFile(folder, size);
+        countFile(folder, index, size);
     }
-    folder.files.push({ kind: "file", name: path.at(-1) ?? "", size });
+    folder.files.push({ kind: "file", index, name: path.at(-1) ?? "", size });
 }
 
 function openFolder(parent: FileTreeFolder, name: string): FileTreeFolder {
@@ -55,12 +57,13 @@ function openFolder(parent: FileTreeFolder, name: string): FileTreeFolder {
 }
 
 function createFolder(name: string): FileTreeFolder {
-    return { kind: "folder", name, size: 0, fileCount: 0, folders: new Map(), files: [] };
+    return { kind: "folder", name, size: 0, fileCount: 0, fileIndexes: [], folders: new Map(), files: [] };
 }
 
-function countFile(folder: FileTreeFolder, size: number): void {
+function countFile(folder: FileTreeFolder, index: number, size: number): void {
     folder.size += size;
     folder.fileCount += 1;
+    folder.fileIndexes.push(index);
 }
 
 function compareNodes(left: FileTreeNode, right: FileTreeNode): number {

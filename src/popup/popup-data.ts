@@ -1,9 +1,9 @@
 import { ext } from "../util/browser-api";
 import { WebUIFactory } from "../models/clients";
 import { AddTorrentMessageWithLabelAndDir, type IAddTorrentMessageWithLabelAndDir } from "../models/messages";
-import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
+import { type Torrent, type TorrentFileSelection, type TorrentUploadConfig } from "../models/torrent";
 import { type ClientSpecificSettingDescriptor, type WebUISettings } from "../models/webui";
-import { getAutoDirResult, getAutoLabelResult } from "../util/auto-label-dir-matcher";
+import { createDefaultUploadConfig, getAutoDirResult, getAutoLabelResult } from "../util/auto-label-dir-matcher";
 import { readBufferedTorrent } from "../util/buffered-torrent";
 
 /**
@@ -94,6 +94,7 @@ export interface AddTorrentRequest {
     labelOptions: string[];
     directoryOptions: string[];
     clientSpecific: Record<string, boolean>;
+    fileSelection?: TorrentFileSelection;
 }
 
 /**
@@ -102,17 +103,27 @@ export interface AddTorrentRequest {
  * problem, so the popup can surface it instead of closing on a failure.
  */
 export async function submitTorrent(request: AddTorrentRequest): Promise<void> {
+    await sendAddRequest(request.webUiId, {
+        label: request.label,
+        dir: request.directory,
+        addPaused: request.paused,
+        clientSpecificSettings: request.clientSpecific,
+        fileSelection: request.fileSelection,
+    }, request.labelOptions, request.directoryOptions);
+}
+
+export async function submitTorrentWithDefaults({ torrent, webUiSettings }: PopupData, fileSelection?: TorrentFileSelection): Promise<void> {
+    const config = { ...createDefaultUploadConfig(torrent, webUiSettings), fileSelection };
+    await sendAddRequest(webUiSettings.id, config, webUiSettings.labels, webUiSettings.dirs);
+}
+
+async function sendAddRequest(webUiId: string, config: TorrentUploadConfig, labels: string[], directories: string[]): Promise<void> {
     const message: IAddTorrentMessageWithLabelAndDir = {
         action: AddTorrentMessageWithLabelAndDir.action,
-        webUiId: request.webUiId,
-        config: {
-            label: request.label,
-            dir: request.directory,
-            addPaused: request.paused,
-            clientSpecificSettings: request.clientSpecific,
-        } satisfies TorrentUploadConfig,
-        labels: request.labelOptions,
-        directories: request.directoryOptions,
+        webUiId,
+        config,
+        labels,
+        directories,
     };
 
     const response = await ext.runtime.sendMessage(message);

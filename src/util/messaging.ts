@@ -25,7 +25,7 @@ import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
 import { type ConnectionTestResult, type TorrentAddingResult, type TorrentWebUI, type WebUISettings } from "../models/webui";
 import { WebUIFactory } from "../models/clients";
 import { openActionPopup, openPopupWindow, type PopupMode, updateBadgeText } from "./action";
-import { getAutoDirResult, getAutoLabelResult } from "./auto-label-dir-matcher";
+import { createDefaultUploadConfig } from "./auto-label-dir-matcher";
 import { executeMethodWrappedWithOriginStripped } from "./cors-tricks";
 import { CloudflareChallengeError, downloadTorrent, type TorrentDownloadContext } from "./download";
 import { computeInfoHash } from "./info-hash";
@@ -191,19 +191,27 @@ export async function dispatchPreAddTorrent(message: IPreAddTorrentMessage, wind
     const webUiById = await getWebUiById(message.webUiId ?? "", settingsProvider);
     const webUi = webUiById ?? allWebUis[0] ?? null;
     if (webUi && webUi.settings.showPerTorrentConfigSelector) {
-        let torrent: Torrent;
-        try {
-            torrent = await downloadTorrent(message.url, context);
-        } catch (error) {
-            console.error("Error downloading torrent:", error);
-            notifyDownloadFailure(error, await settingsProvider.loadSettings(), addTrailingSlash(webUi.createBaseUrl()));
-            return;
-        }
-        await saveBufferedTorrent({ torrent, webUiSettings: webUi.settings });
-        await openTorrentPopup(windowId, webUi.settings);
+        await bufferTorrentAndOpenPopup(webUi, message.url, windowId, context);
     } else {
         downloadAndAddTorrentToWebUi(webUi, message.url, null, message, context);
     }
+}
+
+export async function dispatchPartialAdd(webUi: TorrentWebUI, url: string, windowId: number, context: TorrentDownloadContext = {}): Promise<void> {
+    await bufferTorrentAndOpenPopup(webUi, url, windowId, context, "partial");
+}
+
+async function bufferTorrentAndOpenPopup(webUi: TorrentWebUI, url: string, windowId: number, context: TorrentDownloadContext, mode?: PopupMode): Promise<void> {
+    let torrent: Torrent;
+    try {
+        torrent = await downloadTorrent(url, context);
+    } catch (error) {
+        console.error("Error downloading torrent:", error);
+        notifyDownloadFailure(error, await new Settings().loadSettings(), addTrailingSlash(webUi.createBaseUrl()));
+        return;
+    }
+    await saveBufferedTorrent({ torrent, webUiSettings: webUi.settings });
+    await openTorrentPopup(windowId, webUi.settings, mode);
 }
 
 export async function dispatchTorrentDetails(url: string, windowId: number, context: TorrentDownloadContext = {}): Promise<void> {
@@ -269,13 +277,7 @@ function downloadAndAddTorrentToWebUi(webUi: TorrentWebUI | null, url: string, c
     new Settings().loadSettings().then(settings => {
         if (webUi) {
             downloadTorrent(url, context).then(torrent => {
-                const fallbackConfig: TorrentUploadConfig = {
-                    addPaused: webUi.settings.addPaused,
-                    dir: getAutoDirResult(torrent, webUi._settings.autoLabelDirSettings) ?? webUi.settings.defaultDir ?? undefined,
-                    label: getAutoLabelResult(torrent, webUi._settings.autoLabelDirSettings) ?? webUi.settings.defaultLabel ?? undefined
-                };
-
-                sendTorrentToWebUi(webUi, torrent, config ?? fallbackConfig);
+                sendTorrentToWebUi(webUi, torrent, config ?? createDefaultUploadConfig(torrent, webUi.settings));
             }).catch(error => {
                 console.error("Error downloading torrent:", error);
                 notifyDownloadFailure(error, settings, addTrailingSlash(webUi.createBaseUrl()));
@@ -324,6 +326,9 @@ async function addBufferedTorrent(message: IAddTorrentMessageWithLabelAndDir, se
     const webUi = await getWebUiById(message.webUiId, settingsProvider);
     if (!webUi) {
         throw new Error(`No WebUI found for id ${message.webUiId}`);
+    }
+    if (message.config.fileSelection && !webUi.isPartialAddSupported) {
+        throw new Error(`${webUi.name} can't add single files of a torrent.`);
     }
 
     sendTorrentToWebUi(webUi, buffered.torrent, message.config);

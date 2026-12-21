@@ -1,5 +1,5 @@
-import { type Torrent } from "../models/torrent";
-import { type AutoLabelDirCriterion, type AutoLabelDirSetting } from "../models/webui";
+import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
+import { type AutoLabelDirCriterion, type AutoLabelDirSetting, type WebUISettings } from "../models/webui";
 
 export interface AutoLabelDirCriterionEvaluation {
     criterion: AutoLabelDirCriterion;
@@ -28,6 +28,14 @@ export function getAutoLabelResult(torrent: Torrent, autoLabelDirSettings: Array
 
 export function getAutoDirResult(torrent: Torrent, autoLabelDirSettings: Array<AutoLabelDirSetting>): string | null {
     return explainAutoLabelDir(torrent, autoLabelDirSettings).dir;
+}
+
+export function createDefaultUploadConfig(torrent: Torrent, webUiSettings: WebUISettings): TorrentUploadConfig {
+    return {
+        addPaused: webUiSettings.addPaused,
+        dir: getAutoDirResult(torrent, webUiSettings.autoLabelDirSettings) ?? webUiSettings.defaultDir ?? undefined,
+        label: getAutoLabelResult(torrent, webUiSettings.autoLabelDirSettings) ?? webUiSettings.defaultLabel ?? undefined
+    };
 }
 
 export function explainAutoLabelDir(torrent: Torrent, autoLabelDirSettings: Array<AutoLabelDirSetting>): AutoLabelDirExplanation {

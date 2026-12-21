@@ -1,6 +1,8 @@
-import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
+import { type Torrent, type TorrentFileSelection, type TorrentUploadConfig } from "../models/torrent";
 import { type ConnectionTestResult, type TorrentAddingResult, TorrentWebUI } from "../models/webui";
 
+const SKIP_PRIORITY = 0;
+const NORMAL_PRIORITY = 4;
 
 export class DelugeWebUI extends TorrentWebUI {
     public override async testConnection(): Promise<ConnectionTestResult> {
@@ -88,6 +90,9 @@ export class DelugeWebUI extends TorrentWebUI {
         if (directory) {
             options["download_location"] = directory;
         }
+        if (config.fileSelection) {
+            options["file_priorities"] = this.createFilePriorities(config.fileSelection);
+        }
         const payload = {
             method: "web.add_torrents",
             params: [
@@ -111,6 +116,14 @@ export class DelugeWebUI extends TorrentWebUI {
         const success = !!(responseJson["result"] && responseJson["result"].length > 0
             && responseJson["result"][0].length > 0 && responseJson["result"][0][0] === true);
         return { success, httpResponseCode: response.status, httpResponseBody: responseText };
+    }
+
+    private createFilePriorities({ fileCount, unwantedIndexes }: TorrentFileSelection): number[] {
+        const priorities = new Array<number>(fileCount).fill(NORMAL_PRIORITY);
+        unwantedIndexes.forEach(index => {
+            priorities[index] = SKIP_PRIORITY;
+        });
+        return priorities;
     }
 
     private async setLabelOnAuthenticatedSession(torrentId: string, label: string): Promise<TorrentAddingResult> {
@@ -139,6 +152,10 @@ export class DelugeWebUI extends TorrentWebUI {
 
     private randomId(): number {
         return Math.floor(Math.random() * (Number.MAX_SAFE_INTEGER + 1));
+    }
+
+    override get isPartialAddSupported(): boolean {
+        return true;
     }
 
     get isLabelSupported(): boolean {

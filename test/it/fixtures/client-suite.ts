@@ -6,7 +6,7 @@ import { type WebUISettings } from "../../../src/models/webui";
 import { addViaExtension, configureExtension, setLabelViaExtension, testConnectionViaExtension, webUiSettingsFor } from "./add-via-extension";
 import { type ClientProbe, type TorrentState } from "./client-probe";
 import { composeDown, composeUp, keepContainers, waitFor } from "./docker";
-import { randomMagnet, TorrentServer, type GeneratedTorrent } from "./torrents";
+import { PADDED_TORRENT_FILES, randomMagnet, selectionWithout, TorrentServer, type GeneratedTorrent } from "./torrents";
 
 export interface ClientSuite {
     torrents: () => TorrentServer;
@@ -103,6 +103,29 @@ export function defineClientSuite(probe: ClientProbe): ClientSuite {
             addPaused: webUi.isAddPausedSupported ? true : undefined,
         };
         const state = await addAndFind(extension, logs, { torrent: randomMagnet(), config });
+        expectState(state, config);
+    });
+
+    for (const skipped of PADDED_TORRENT_FILES) {
+        test(`adds a torrent without its file ${skipped}`, async ({ extension, logs }) => {
+            const torrent = torrentServer.createPaddedTorrent();
+            await addAndFind(extension, logs, { torrent, config: { fileSelection: selectionWithout(skipped) } });
+
+            expect(await probe.wantedFiles(torrent.infoHash)).toEqual(PADDED_TORRENT_FILES.filter(name => name !== skipped));
+            await expect.poll(async () => (await probe.find(torrent.infoHash))?.paused).toBe(false);
+        });
+    }
+
+    test("applies label, directory and paused together on a partial add", async ({ extension, logs }) => {
+        const torrent = torrentServer.createPaddedTorrent();
+        const config: TorrentUploadConfig = {
+            label: webUi.isLabelSupported ? probe.label : undefined,
+            addPaused: webUi.isAddPausedSupported ? true : undefined,
+            fileSelection: selectionWithout("b.bin"),
+        };
+        const state = await addAndFind(extension, logs, { torrent, config });
+
+        expect(await probe.wantedFiles(torrent.infoHash)).toEqual(["a.bin", "c.bin"]);
         expectState(state, config);
     });
 

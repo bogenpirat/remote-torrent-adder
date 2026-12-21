@@ -1,5 +1,5 @@
 import { Client } from "../../../../src/models/clients";
-import { basicAuth, type ClientProbe, trimTrailingSlash } from "../client-probe";
+import { basicAuth, type ClientProbe, trimTrailingSlash, wantedNames } from "../client-probe";
 import { waitFor } from "../docker";
 
 const BASE_URL = "http://127.0.0.1:18030";
@@ -40,5 +40,10 @@ export const rqbit: ClientProbe = {
             paused: stats.state === "paused",
             raw: { ...torrent, state: stats.state },
         };
+    },
+
+    async wantedFiles(infoHash) {
+        const { files } = (await (await get(`/torrents/${infoHash}`)).json()) as { files: { name: string; included: boolean }[] };
+        return wantedNames(files, file => file.name, file => file.included);
     },
 };

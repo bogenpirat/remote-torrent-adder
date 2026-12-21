@@ -113,6 +113,9 @@ describe("service worker boot on a configured profile", () => {
             "sendall-separator",
             "server-all",
             "details-separator",
+            "partial-main",
+            "partial-server-0",
+            "partial-server-1",
             "torrent-details",
         ]);
     });
@@ -129,6 +132,8 @@ describe("service worker boot on a configured profile", () => {
             "server-main",
             "server-0",
             "details-separator",
+            "partial-main",
+            "partial-server-0",
             "torrent-details",
         ]);
     });
@@ -156,6 +161,9 @@ describe("service worker boot on a configured profile", () => {
             "sendall-separator",
             "server-all",
             "details-separator",
+            "partial-main",
+            "partial-server-0",
+            "partial-server-1",
             "torrent-details",
         ]);
     });
