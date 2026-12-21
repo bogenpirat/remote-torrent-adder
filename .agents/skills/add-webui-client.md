@@ -14,6 +14,7 @@ Before starting, collect from the user:
 - Authentication method (session token, basic auth, cookie, API key, none)
 - Torrent upload method (multipart form with binary `.torrent`, magnet URI string, JSON body, XML-RPC)
 - Whether the client supports labels, download directories, and/or add-as-paused
+- Whether single files of a torrent can be skipped, either in the add request or in a call after it
 
 ## Implementation Steps
 
@@ -102,6 +103,17 @@ When uploading the `.torrent` blob, wrap it in a `File` so the multipart filenam
 ```typescript
 form.append("torrents", new File([torrent.data as Blob], torrent.name, { type: "application/x-bittorrent" }));
 ```
+
+### Step 1b: Partial adds (only if the client can skip files)
+
+**Add partially** in the context menu is greyed out for a client until it overrides `get isPartialAddSupported()` to return `true`. `sendTorrent` then has to honour `config.fileSelection`, a `TorrentFileSelection`. It is `undefined` for an ordinary add and never set for a magnet link.
+
+- The indexes are positions in the torrent's own file list, **padding files included**. If the client hides padding files, convert them with `toClientFileIndexes(selection, clientFileCount)` from `src/util/file-selection.ts`. `listWantedIndexes(selection)` gives the opposite list.
+- Prefer sending the selection with the add request (Transmission, Deluge, rqbit). Check what the client does when it already has the torrent: if it ignores the selection, return a failure.
+- Otherwise add the torrent stopped, choose the files, then start it unless `this.getAddPaused(config)` is set (qBittorrent, ruTorrent, flood). `requireInfoHash(torrent)` identifies the torrent and `pollFor(description, attempt)` waits until the client lists its files.
+- Wrap the calls after the add in `this.selectFilesOfAddedTorrent(stateOnFailure, …)`, so a failure tells the user that the torrent was added anyway.
+
+Add the client to `test/webuis/partial-add.test.ts`, and implement `wantedFiles` in its integration probe if it has one.
 
 ### Step 2: Register the client
 

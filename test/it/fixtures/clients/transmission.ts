@@ -1,5 +1,5 @@
 import { Client } from "../../../../src/models/clients";
-import { basicAuth, type ClientProbe, trimTrailingSlash } from "../client-probe";
+import { basicAuth, type ClientProbe, trimTrailingSlash, wantedNames } from "../client-probe";
 import { waitFor } from "../docker";
 
 const RPC_URL = "http://127.0.0.1:18091/transmission/rpc";
@@ -68,5 +68,12 @@ export const transmission: ClientProbe = {
             paused: torrent.status === STATUS_STOPPED,
             raw: torrent,
         };
+    },
+
+    async wantedFiles(infoHash) {
+        const result = await transmissionRpc(RPC_URL, USERNAME, PASSWORD, "torrent-get", { ids: [infoHash], fields: ["files", "wanted"] });
+        const [torrent] = (result.arguments as { torrents: { files: { name: string }[]; wanted: (boolean | number)[] }[] }).torrents;
+        const files = (torrent?.files ?? []).map((file, index) => ({ name: file.name, wanted: Boolean(torrent?.wanted[index]) }));
+        return wantedNames(files, file => file.name, file => file.wanted);
     },
 };

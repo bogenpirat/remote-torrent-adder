@@ -70,6 +70,10 @@ export abstract class TorrentWebUI {
         return this.isLabelSupported || this.isDirSupported || this.isAddPausedSupported;
     }
 
+    get isPartialAddSupported(): boolean {
+        return false;
+    }
+
     get isConnectionTestSupported(): boolean {
         return true;
     }
@@ -166,6 +170,15 @@ export abstract class TorrentWebUI {
             throw new HttpError(res.status, await res.text().catch(() => ""));
         }
         return res;
+    }
+
+    protected async selectFilesOfAddedTorrent(stateOnFailure: string, selectFiles: () => Promise<void>): Promise<void> {
+        try {
+            await selectFiles();
+        } catch (error) {
+            const reason = error instanceof HttpError ? `${error.message} ${error.body}`.trim() : (error as Error)?.message ?? error;
+            throw new Error(`The torrent was added, but its files could not be selected, so ${stateOnFailure}: ${reason}`, { cause: error });
+        }
     }
 
     protected toFailureResult(error: unknown): TorrentAddingResult {

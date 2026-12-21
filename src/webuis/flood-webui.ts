@@ -1,6 +1,9 @@
-import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
+import { type Torrent, type TorrentFileSelection, type TorrentUploadConfig } from "../models/torrent";
 import { type ConnectionTestResult, type TorrentAddingResult, TorrentWebUI } from "../models/webui";
 import { blobToBase64 } from "../util/converter";
+import { toClientFileIndexes } from "../util/file-selection";
+import { requireInfoHash } from "../util/info-hash";
+import { pollFor } from "../util/poll";
 
 export class FloodWebUI extends TorrentWebUI {
     public override async testConnection(): Promise<ConnectionTestResult> {
@@ -24,11 +27,16 @@ export class FloodWebUI extends TorrentWebUI {
         try {
             const url = this.createBaseUrl() + (torrent.isMagnet ? "/api/torrents/add-urls" : "/api/torrents/add-files");
 
+            const { fileSelection } = config;
             await this.authenticate();
-            const fetchOpts = await this.createTorrentFetchOptions(torrent, config);
+            const fetchOpts = await this.createTorrentFetchOptions(torrent, fileSelection ? { ...config, addPaused: true } : config);
             const response = await this.fetch(url, fetchOpts);
 
             const success = response.status === 200 || response.status === 202;
+            if (success && fileSelection) {
+                await this.selectFilesOfAddedTorrent("it was left stopped", () =>
+                    this.skipFilesAndStart(torrent, fileSelection, !this.getAddPaused(config)));
+            }
             return {
                 success,
                 httpResponseCode: response.status,
@@ -51,6 +59,27 @@ export class FloodWebUI extends TorrentWebUI {
         } catch (error) {
             return this.toFailureResult(error);
         }
+    }
+
+    private async skipFilesAndStart(torrent: Torrent, fileSelection: TorrentFileSelection, start: boolean): Promise<void> {
+        const hash = (await requireInfoHash(torrent)).toUpperCase();
+        const contentsUrl = `${this.createBaseUrl()}/api/torrents/${hash}/contents`;
+        const files = await pollFor("flood to list the torrent's files", async () => {
+            const contents = await (await this.fetch(contentsUrl)).json() as unknown[];
+            return contents.length > 0 ? contents : null;
+        });
+        await this.sendJson("PATCH", contentsUrl, { indices: toClientFileIndexes(fileSelection, files.length), priority: 0 });
+        if (start) {
+            await this.sendJson("POST", this.createBaseUrl() + "/api/torrents/start", { hashes: [hash] });
+        }
+    }
+
+    private sendJson(method: string, url: string, body: Record<string, unknown>): Promise<Response> {
+        return this.fetch(url, {
+            method,
+            headers: { "Content-Type": "application/json; charset=UTF-8" },
+            body: JSON.stringify(body)
+        });
     }
 
     private authenticate(): Promise<void> {
@@ -115,6 +144,10 @@ export class FloodWebUI extends TorrentWebUI {
             isBasePath: false,
             isCompleted: false
         };
+    }
+
+    override get isPartialAddSupported(): boolean {
+        return true;
     }
 
     get isLabelSupported(): boolean {

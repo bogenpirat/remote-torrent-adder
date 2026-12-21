@@ -23,9 +23,9 @@ describe("categorizeFile", () => {
 describe("summarizeCategories", () => {
     it("sums each category in a fixed order, regardless of size", () => {
         const shares = summarizeCategories([
-            { path: ["cover.jpg"], size: 900 },
-            { path: ["a", "one.mkv"], size: 10 },
-            { path: ["a", "two.mkv"], size: 20 },
+            { index: 0, path: ["cover.jpg"], size: 900 },
+            { index: 0, path: ["a", "one.mkv"], size: 10 },
+            { index: 0, path: ["a", "two.mkv"], size: 20 },
         ]);
 
         expect(shares).toEqual([

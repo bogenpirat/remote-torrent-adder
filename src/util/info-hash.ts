@@ -36,6 +36,18 @@ export function parseInfoHashesFromMagnetLink(magnetLink: string): InfoHashes {
     };
 }
 
+export async function computeInfoHashesOfFile(torrentFile: Blob): Promise<InfoHashes> {
+    return computeInfoHashes(decodeTorrentBytes(new Uint8Array(await torrentFile.arrayBuffer())));
+}
+
+export async function requireInfoHash(torrent: Torrent): Promise<string> {
+    const infoHash = await computeInfoHash(torrent);
+    if (infoHash === null) {
+        throw new Error("The torrent's info hash could not be computed");
+    }
+    return infoHash;
+}
+
 export async function computeInfoHash(torrent: Torrent): Promise<string | null> {
     try {
         if (torrent.isMagnet) {

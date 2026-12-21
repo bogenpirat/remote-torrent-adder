@@ -1,4 +1,4 @@
-import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
+import { type Torrent, type TorrentFileSelection, type TorrentUploadConfig } from "../models/torrent";
 import { type ConnectionTestResult, type TorrentAddingResult, TorrentWebUI } from "../models/webui";
 import { blobToBase64 } from "../util/converter";
 
@@ -24,6 +24,11 @@ export class PorlaWebUI extends TorrentWebUI {
 
             const responseText = await response.text();
             const responseJson = JSON.parse(responseText);
+            const { fileSelection } = config;
+            if (fileSelection && !responseJson.error) {
+                await this.selectFilesOfAddedTorrent("all of them are being downloaded", () =>
+                    this.skipFiles(jsonRpcToken, responseJson.result.info_hash, fileSelection));
+            }
             return {
                 success: !responseJson.error,
                 httpResponseCode: response.status,
@@ -61,6 +66,29 @@ export class PorlaWebUI extends TorrentWebUI {
             };
         } catch (error) {
             return this.toFailureResult(error);
+        }
+    }
+
+    private async skipFiles(jsonRpcToken: string, infoHash: unknown, { unwantedIndexes }: TorrentFileSelection): Promise<void> {
+        const response = await this.fetch(this.createBaseUrl() + "/api/v1/jsonrpc", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json; charset=UTF-8",
+                "Authorization": "Bearer " + jsonRpcToken
+            },
+            body: JSON.stringify({
+                jsonrpc: "2.0",
+                method: "torrents.files.prioritize",
+                id: Math.floor(Date.now() / 1000),
+                params: {
+                    info_hash: infoHash,
+                    priorities: unwantedIndexes.map(index => ({ index, priority: 0 }))
+                }
+            })
+        });
+        const { error } = await response.json();
+        if (error) {
+            throw new Error(error.message);
         }
     }
 
@@ -140,6 +168,10 @@ export class PorlaWebUI extends TorrentWebUI {
     private createCategoryParam(config: TorrentUploadConfig): Record<string, string> {
         const label = this.getLabel(config);
         return label ? { category: label } : {};
+    }
+
+    override get isPartialAddSupported(): boolean {
+        return true;
     }
 
     get isLabelSupported(): boolean {

@@ -1,7 +1,7 @@
 import bencode from "bencode";
 import { Buffer } from "node:buffer";
 import { Client } from "../../src/models/clients";
-import { type Torrent } from "../../src/models/torrent";
+import { type Torrent, type TorrentFileSelection } from "../../src/models/torrent";
 import { type WebUISettings } from "../../src/models/webui";
 import { getDefaultSettings } from "../../src/util/settings-defaults";
 import { serializeSettings } from "../../src/util/serializer";
@@ -66,6 +66,24 @@ export function makeFileTorrent(overrides: Partial<Torrent> = {}): Torrent {
         isMagnet: false,
         ...overrides,
     };
+}
+
+export const PARTIAL_TORRENT_HASH = "4228bb5eeb28cea86d1583962f3cef8032f2f462";
+
+export function makePartialTorrent(): Torrent {
+    const files = [
+        { length: 1, path: ["a.bin"] },
+        { attr: "p", length: 9, path: [".pad", "9"] },
+        { length: 1, path: ["b.bin"] },
+        { attr: "p", length: 9, path: [".pad", "9"] },
+        { length: 1, path: ["c.bin"] },
+    ];
+    const bytes = bencode.encode({ info: { name: "Partial", files } }) as Uint8Array<ArrayBuffer>;
+    return makeFileTorrent({ data: new Blob([bytes]), name: "Partial" });
+}
+
+export function makeFileSelection(overrides: Partial<TorrentFileSelection> = {}): TorrentFileSelection {
+    return { fileCount: 5, paddingIndexes: [1, 3], unwantedIndexes: [2], ...overrides };
 }
 
 /**

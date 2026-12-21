@@ -9,6 +9,7 @@ const { loadPopupData, submitTorrent } = vi.hoisted(() => ({
 vi.mock("../../src/popup/popup-data", () => ({ loadPopupData, submitTorrent }));
 vi.mock("../../src/popup/app/WebUiPickerView", () => ({ default: () => <div>WebUI picker view</div> }));
 vi.mock("../../src/popup/app/PageLinksView", () => ({ default: () => <div>Page links view</div> }));
+vi.mock("../../src/popup/app/PartialAddView", () => ({ default: () => <div>Partial add view</div> }));
 vi.mock("../../src/popup/app/details/TorrentDetailsView", () => ({ default: () => <div>Torrent details view</div> }));
 
 import Home from "../../src/popup/app/page";
@@ -70,6 +71,14 @@ describe("mode routing", () => {
         render(<Home />);
 
         expect(screen.getByText("Page links view")).toBeInTheDocument();
+        expect(loadPopupData).not.toHaveBeenCalled();
+    });
+
+    it("renders the partial add view when mode=partial", () => {
+        window.history.replaceState(null, "", "/popup.html?mode=partial");
+        render(<Home />);
+
+        expect(screen.getByText("Partial add view")).toBeInTheDocument();
         expect(loadPopupData).not.toHaveBeenCalled();
     });
 

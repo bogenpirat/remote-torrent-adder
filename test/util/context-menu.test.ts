@@ -3,15 +3,17 @@ import { callArgs } from "../helpers/assert";
 
 // Stub out the messaging module so we can observe dispatched torrents without
 // pulling in the whole service-worker dependency graph.
-const { dispatchPreAddTorrent, dispatchTorrentDetails, addTorrentToWebUiById } = vi.hoisted(() => ({
+const { dispatchPartialAdd, dispatchPreAddTorrent, dispatchTorrentDetails, addTorrentToWebUiById } = vi.hoisted(() => ({
+    dispatchPartialAdd: vi.fn(),
     dispatchTorrentDetails: vi.fn(),
     dispatchPreAddTorrent: vi.fn(),
     addTorrentToWebUiById: vi.fn(),
 }));
-vi.mock("../../src/util/messaging", () => ({ dispatchPreAddTorrent, dispatchTorrentDetails, addTorrentToWebUiById }));
+vi.mock("../../src/util/messaging", () => ({ dispatchPartialAdd, dispatchPreAddTorrent, dispatchTorrentDetails, addTorrentToWebUiById }));
 
 import { refreshContextMenu, registerContextMenuClickListener } from "../../src/util/context-menu";
 import { PreAddTorrentMessage } from "../../src/models/messages";
+import { ElementumWebUI } from "../../src/webuis/elementum-webui";
 import { QBittorrentWebUI } from "../../src/webuis/qbittorrent-webui";
 import { makeWebUISettings, seedWebUISettings } from "../helpers/fixtures";
 
@@ -37,6 +39,7 @@ async function click(menuItemId: string, webuis: ReturnType<typeof settingsFor>[
 }
 
 beforeEach(() => {
+    dispatchPartialAdd.mockClear();
     dispatchPreAddTorrent.mockClear();
     dispatchTorrentDetails.mockClear();
     addTorrentToWebUiById.mockClear();
@@ -45,10 +48,30 @@ beforeEach(() => {
 describe("refreshContextMenu", () => {
     const createdItems = (): any[] => (chrome.contextMenus.create as any).mock.calls.map((c: any[]) => c[0]);
 
-    it("offers the server and the details entry for a single webui", async () => {
+    it("offers the server, a partial add and the details entry for a single webui", async () => {
         await refreshContextMenu([webUi("a", "Server A")]);
         expect(createdItems().map(item => item.id))
-            .toEqual(["server-main", "server-0", "details-separator", "torrent-details"]);
+            .toEqual(["server-main", "server-0", "details-separator", "partial-main", "partial-server-0", "torrent-details"]);
+    });
+
+    it("lists every server below Add partially, in order", async () => {
+        await refreshContextMenu([webUi("a", "Server A"), webUi("b", "Server B")]);
+        const items = createdItems();
+        expect(items.find(item => item.id === "partial-main")).toMatchObject({ title: "Add partially", parentId: "server-main" });
+        expect(items.filter(item => item.parentId === "partial-main").map(item => [item.title, item.enabled]))
+            .toEqual([["Server A", true], ["Server B", true]]);
+    });
+
+    it("greys out servers whose client can't add single files", async () => {
+        await refreshContextMenu([new ElementumWebUI(settingsFor("a", "Kodi"))]);
+        expect(createdItems().find(item => item.id === "partial-server-0"))
+            .toMatchObject({ title: "Kodi (not supported)", enabled: false });
+    });
+
+    it("keeps partial adds away from magnet links", async () => {
+        await refreshContextMenu([webUi("a", "Server A")]);
+        const partialItems = createdItems().filter(item => item.id.startsWith("partial-"));
+        expect(partialItems.map(item => item.targetUrlPatterns)).toEqual([["*://*/*"], ["*://*/*"]]);
     });
 
     it("offers only the details entry when no webui is configured", async () => {
@@ -146,6 +169,8 @@ describe("refreshContextMenu", () => {
             "create:server-main",
             "create:server-0",
             "create:details-separator",
+            "create:partial-main",
+            "create:partial-server-0",
             "create:torrent-details",
         ];
         expect(order).toEqual([...oneRefresh, ...oneRefresh]);
@@ -213,6 +238,17 @@ describe("registerContextMenuClickListener", () => {
         clickListener()(clickData("server-0"), undefined);
         await flush();
         expect(callArgs(dispatchPreAddTorrent, 0)[1]).toBe(1);
+    });
+
+    it("starts a partial add for the indexed webui", async () => {
+        await click("partial-server-1", [settingsFor("a", "A"), settingsFor("b", "B")]);
+        expect(dispatchPartialAdd).toHaveBeenCalledTimes(1);
+        const [target, url, windowId, context] = callArgs(dispatchPartialAdd, 0);
+        expect(target.settings.id).toBe("b");
+        expect(url).toBe("http://x/file.torrent");
+        expect(windowId).toBe(11);
+        expect(context).toMatchObject({ frameId: 0 });
+        expect(dispatchPreAddTorrent).not.toHaveBeenCalled();
     });
 
     it("shows the details without adding anything to a webui", async () => {

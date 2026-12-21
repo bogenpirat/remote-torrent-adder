@@ -1,5 +1,5 @@
 import { Client } from "../../../../src/models/clients";
-import { type ClientProbe, trimTrailingSlash } from "../client-probe";
+import { type ClientProbe, trimTrailingSlash, wantedNames } from "../client-probe";
 import { waitFor } from "../docker";
 
 const RPC_URL = "http://127.0.0.1:18337/api/v1/jsonrpc";
@@ -58,5 +58,13 @@ export const porla: ClientProbe = {
             paused: !!torrent.flags?.includes("paused") && !torrent.flags.includes("auto_managed"),
             raw: torrent,
         };
+    },
+
+    async wantedFiles(infoHash) {
+        const token = (await login()) ?? undefined;
+        const params = { info_hash: [infoHash.toLowerCase(), null] };
+        const list = await call<{ files: { index: number; path: string }[] }>("torrents.files.list", params, token);
+        const { priorities } = (await call<{ priorities: number[] }>("torrents.files.priorities", params, token)).result ?? { priorities: [] };
+        return wantedNames(list.result?.files ?? [], file => file.path, file => (priorities[file.index] ?? 0) > 0);
     },
 };

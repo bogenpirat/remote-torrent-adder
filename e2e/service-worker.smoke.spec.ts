@@ -53,6 +53,9 @@ test.describe("service worker", () => {
             "sendall-separator",
             "server-all",
             "details-separator",
+            "partial-main",
+            "partial-server-0",
+            "partial-server-1",
             "torrent-details",
         ]);
 

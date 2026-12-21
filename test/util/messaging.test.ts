@@ -15,7 +15,7 @@ vi.mock("../../src/util/download", async (importOriginal) => ({
     downloadTorrent,
 }));
 
-import { registerMessageListener, dispatchPreAddTorrent, dispatchTorrentDetails } from "../../src/util/messaging";
+import { registerMessageListener, dispatchPartialAdd, dispatchPreAddTorrent, dispatchTorrentDetails } from "../../src/util/messaging";
 import {
     GetSettingsMessage,
     GetLinkCatchingConfig,
@@ -29,8 +29,8 @@ import {
 } from "../../src/models/messages";
 import { serializeSettings, deserializeSettings, deserializeObject } from "../../src/util/serializer";
 import { getDefaultSettings } from "../../src/util/settings-defaults";
-import { Client } from "../../src/models/clients";
-import { makeWebUISettings, makeMagnetTorrent, makeFileTorrent } from "../helpers/fixtures";
+import { Client, WebUIFactory } from "../../src/models/clients";
+import { makeFileSelection, makeWebUISettings, makeMagnetTorrent, makeFileTorrent } from "../helpers/fixtures";
 import { readBufferedTorrent, readDetailsTorrent, saveBufferedTorrent } from "../../src/util/buffered-torrent";
 import { CloudflareChallengeError } from "../../src/util/download";
 
@@ -304,6 +304,28 @@ describe("AddTorrent flow", () => {
         expect(callArgs(showNotification, 0)[6]).toEqual({ webUiId: "w1", infoHash, torrentName: "parked.torrent" });
     });
 
+    it("refuses a file selection for a client that would ignore it", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const settings = getDefaultSettings();
+        const webUiSettings = makeWebUISettings({ id: "w1", name: "Kodi", client: Client.ElementumWebUI });
+        settings.webuiSettings = [webUiSettings];
+        (chrome as any).__storage.settings = serializeSettings(settings);
+        const fetchMock = stubOkFetch();
+        await saveBufferedTorrent({ torrent: makeFileTorrent(), webUiSettings });
+
+        const response = await dispatch({
+            action: AddTorrentMessageWithLabelAndDir.action,
+            webUiId: "w1",
+            config: { fileSelection: makeFileSelection() },
+            labels: [],
+            directories: [],
+        });
+
+        expect(response).toEqual({ error: "Kodi can't add single files of a torrent." });
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(await readBufferedTorrent()).not.toBeNull();
+    });
+
     it("clears the buffered torrent once it has been handed to the client", async () => {
         seedWebUi();
         (globalThis as any).fetch = vi.fn(() =>
@@ -500,6 +522,37 @@ describe("dispatchPreAddTorrent", () => {
         const buffered = await readBufferedTorrent();
         expect(buffered!.torrent.data).toBe("magnet:?xt=urn:btih:abc123&dn=Cool+Torrent");
         expect(buffered!.webUiSettings.id).toBe("w1");
+    });
+});
+
+describe("dispatchPartialAdd", () => {
+    const TORRENT_URL = "https://tracker.org/get/1.torrent";
+    const CONTEXT = { tabId: 4, frameId: 0, pageUrl: "https://tracker.org/browse" };
+    const target = (overrides: Parameters<typeof makeWebUISettings>[0] = {}) =>
+        WebUIFactory.createWebUI(makeWebUISettings({ id: "w1", client: Client.QBittorrentWebUI, ...overrides }))!;
+
+    it("parks the torrent and opens the file selection, even without the per-torrent selector", async () => {
+        downloadTorrent.mockResolvedValue(makeMagnetTorrent({ name: "Chosen" }));
+
+        await dispatchPartialAdd(target({ showPerTorrentConfigSelector: false }), TORRENT_URL, 7, CONTEXT);
+
+        expect(downloadTorrent).toHaveBeenCalledWith(TORRENT_URL, CONTEXT);
+        const buffered = (await readBufferedTorrent())!;
+        expect(buffered.torrent.name).toBe("Chosen");
+        expect(buffered.webUiSettings.id).toBe("w1");
+        expect(chrome.action.setPopup).toHaveBeenCalledWith({ popup: "popup/popup.html?mode=partial" });
+        expect(chrome.action.openPopup).toHaveBeenCalledWith({ windowId: 7 });
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("notifies instead of opening the popup when the download fails", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        downloadTorrent.mockRejectedValue(new Error("Status not OK: 404 Not Found"));
+
+        await dispatchPartialAdd(target(), TORRENT_URL, 7);
+
+        expect(callArgs(showNotification, 0)[0]).toBe("Error downloading torrent");
+        expect(chrome.action.openPopup).not.toHaveBeenCalled();
     });
 });
 

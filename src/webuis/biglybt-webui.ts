@@ -1,5 +1,6 @@
-import { type Torrent, type TorrentUploadConfig } from "../models/torrent";
+import { type Torrent, type TorrentFileSelection, type TorrentUploadConfig } from "../models/torrent";
 import { type ConnectionTestResult, type TorrentAddingResult, TorrentWebUI } from "../models/webui";
+import { blobToBase64 } from "../util/converter";
 import { computeInfoHash } from "../util/info-hash";
 
 export class BiglyBTWebUI extends TorrentWebUI {
@@ -9,17 +10,19 @@ export class BiglyBTWebUI extends TorrentWebUI {
 
     public override async sendTorrent(torrent: Torrent, config: TorrentUploadConfig): Promise<TorrentAddingResult> {
         try {
-            const url = this.createBiglyBTBaseUrl(torrent, config);
+            const usesRpc = torrent.isMagnet || config.fileSelection !== undefined;
+            const url = this.createBiglyBTBaseUrl(usesRpc, config);
 
             await this.fetchSessionCookie(url);
 
-            const payload = torrent.isMagnet
-                ? this.createPayloadForMagnet(torrent.data as string, config)
-                : this.createPayloadForTorrent(torrent);
+            const payload = await this.createPayload(torrent, config);
 
             const response = await this.fetch(url, { method: 'POST', body: payload });
             const responseBody = await response.text();
             const success = this.isSuccessResponse(responseBody);
+            if (success && config.fileSelection && JSON.parse(responseBody)["arguments"]?.["torrent-duplicate"]) {
+                throw new Error("The torrent is already in BiglyBT; its files were left as they are");
+            }
             const label = this.getLabel(config);
             const infoHash = success && label ? await computeInfoHash(torrent) : null;
             if (label && infoHash) {
@@ -58,12 +61,33 @@ export class BiglyBTWebUI extends TorrentWebUI {
         }
     }
 
-    createBiglyBTBaseUrl(torrent: Torrent, config: TorrentUploadConfig): string {
+    private async createPayload(torrent: Torrent, config: TorrentUploadConfig): Promise<string | FormData> {
+        if (torrent.isMagnet) {
+            return this.createPayloadForMagnet(torrent.data as string, config);
+        }
+        if (config.fileSelection) {
+            return this.createPayloadForPartialTorrent(torrent.data as Blob, config.fileSelection, config);
+        }
+        return this.createPayloadForTorrent(torrent);
+    }
+
+    private async createPayloadForPartialTorrent(data: Blob, fileSelection: TorrentFileSelection, config: TorrentUploadConfig): Promise<string> {
+        return JSON.stringify({
+            method: "torrent-add",
+            arguments: {
+                paused: this.getAddPaused(config),
+                metainfo: await blobToBase64(data),
+                "files-unwanted": fileSelection.unwantedIndexes
+            }
+        });
+    }
+
+    createBiglyBTBaseUrl(usesRpc: boolean, config: TorrentUploadConfig): string {
         return [
             this.createBaseUrl(),
             "/transmission/",
-            torrent.isMagnet ? "rpc" : "upload", 
-            !torrent.isMagnet && this.getAddPaused(config) ? "?paused=true" : "",
+            usesRpc ? "rpc" : "upload",
+            !usesRpc && this.getAddPaused(config) ? "?paused=true" : "",
         ].join("");
     }
 
@@ -106,6 +130,10 @@ export class BiglyBTWebUI extends TorrentWebUI {
         }
     }
 
+
+    override get isPartialAddSupported(): boolean {
+        return true;
+    }
 
     get isLabelSupported(): boolean {
         return true;
