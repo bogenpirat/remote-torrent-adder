@@ -43,7 +43,7 @@ export class CloudflareChallengeError extends Error {
     readonly challengeUrl: string;
 
     constructor(challengeUrl: string) {
-        super("Cloudflare wants to check this browser. Open the link in a tab, complete the check, then add the torrent again.");
+        super("Cloudflare wants to check this browser. Open the link in a tab, complete the check, then try again.");
         this.name = "CloudflareChallengeError";
         this.challengeUrl = challengeUrl;
     }

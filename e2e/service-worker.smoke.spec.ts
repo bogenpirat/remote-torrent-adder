@@ -19,7 +19,7 @@ test.describe("service worker", () => {
         await extension.watchContextMenus();
         await extension.provokeSettingsChange();
         await logs.waitForQuiet();
-        expect(await extension.contextMenuIds()).toEqual(["server-main"]);
+        expect(await extension.contextMenuIds()).toEqual(["server-main", "torrent-details"]);
 
         const problems = logs.unexpectedProblems();
         expect(problems, logs.report(problems)).toEqual([]);
@@ -52,6 +52,8 @@ test.describe("service worker", () => {
             "server-1",
             "sendall-separator",
             "server-all",
+            "details-separator",
+            "torrent-details",
         ]);
 
         const problems = logs.unexpectedProblems();

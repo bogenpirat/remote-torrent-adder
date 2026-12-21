@@ -24,12 +24,15 @@ Run only the rows relevant to the change. After a release bump, run the full mat
 |---|---|---|
 | A1 | Click a `.torrent` anchor on a normal page | Popup opens with the torrent name and file list |
 | A2 | Click a magnet anchor | Popup opens with the `dn=` name (no file list) |
-| A3 | Right-click a torrent link → context menu → "Send to <client>" | Torrent added directly, no popup |
+| A3 | Right-click a torrent link → **Add to Remote WebUI** → server name | Torrent added directly, no popup (unless **Show per-torrent selector** is on) |
 | A4 | Click a `.torrent` link on a page where the URL matches the second default regex (`torrents.php?action=download`) | Popup opens |
 | A5 | Click a link the regex should NOT match (e.g. plain HTML link) | Default browser navigation, no popup |
 | A6 | `iconClickAction` = `openPrimaryWebUi` (default), click the toolbar icon | The first configured WebUI opens in a new tab |
 | A7 | `iconClickAction` = `showWebUiPicker`, click the toolbar icon | The picker lists every configured WebUI; choosing one opens it |
 | A8 | `iconClickAction` = `showPageLinks`, click the icon on a page with torrent links | The page's torrent links are listed and one can be added |
+| A9 | Right-click a `.torrent` link → **Add to Remote WebUI** → **View torrent details** | The popup shows size, file types, a browsable file list and the Info tab, with no second scrollbar around it. Nothing is sent to any client |
+| A10 | Same on a magnet link | The popup shows name, info hash and trackers, and a note that magnets carry no file list |
+| A11 | Same as A9 with **Use alternative container** on for the first server | The same view opens in a 420x600 window |
 
 ### B. Add flow per client
 
@@ -129,10 +132,11 @@ below are the ones it *cannot* reach.
 | H4 | Add fails, and add succeeds on a client with labels | Both notifications appear without buttons, which is expected — Firefox rejects `buttons`, so the **Add label** button is Chrome-only |
 | H5 | Click the notification | The client WebUI opens in a new tab |
 | H6 | Revoke host access in `about:addons` → Permissions, reopen the options page | The "cannot access websites" banner appears; **Grant access** restores it and the banner disappears |
-| H7 | Right-click a torrent link → context menu → "Send to <client>" | Torrent added directly, no popup |
+| H7 | Right-click a torrent link → **Add to Remote WebUI** → server name | Torrent added directly, no popup (unless **Show per-torrent selector** is on) |
 | H8 | A client behind HTTP Basic auth (ruTorrent, Tixati) | Stored credentials are supplied; no browser auth prompt appears |
 | H9 | Icon click with each `iconClickAction` setting | Same as rows A6–A8 on Chrome |
 | H10 | Options and popup side by side with Chrome | Identical layout, colours and fonts in both light and dark themes |
+| H11 | Rows A9–A11 | Same as on Chrome, and the popup stays open |
 
 ## What to record
 

@@ -88,10 +88,10 @@ describe("service worker boot on an unconfigured profile", () => {
         expect(rebuildCount()).toBeGreaterThan(1);
     });
 
-    it("leaves a single usable parent entry in the menu", async () => {
+    it("offers only the details entry in the menu", async () => {
         await bootServiceWorker();
 
-        expect([...(chrome as any).__contextMenuIds]).toEqual(["server-main"]);
+        expect([...(chrome as any).__contextMenuIds]).toEqual(["server-main", "torrent-details"]);
     });
 });
 
@@ -112,6 +112,8 @@ describe("service worker boot on a configured profile", () => {
             "server-1",
             "sendall-separator",
             "server-all",
+            "details-separator",
+            "torrent-details",
         ]);
     });
 
@@ -123,7 +125,12 @@ describe("service worker boot on a configured profile", () => {
         await settle();
 
         expect(consoleError).not.toHaveBeenCalled();
-        expect([...(chrome as any).__contextMenuIds]).toEqual(["server-main"]);
+        expect([...(chrome as any).__contextMenuIds]).toEqual([
+            "server-main",
+            "server-0",
+            "details-separator",
+            "torrent-details",
+        ]);
     });
 
     it("rebuilds without duplicates when settings change while running", async () => {
@@ -148,6 +155,8 @@ describe("service worker boot on a configured profile", () => {
             "server-1",
             "sendall-separator",
             "server-all",
+            "details-separator",
+            "torrent-details",
         ]);
     });
 });
