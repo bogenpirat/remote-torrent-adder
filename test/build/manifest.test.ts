@@ -50,6 +50,11 @@ describe("generated manifests", () => {
         expect(firefox.host_permissions).toEqual(base.host_permissions);
     });
 
+    it("claims the same omnibox keyword on both browsers", () => {
+        expect(chrome.omnibox).toEqual({ keyword: "rta" });
+        expect(firefox.omnibox).toEqual(chrome.omnibox);
+    });
+
     it("keeps the manifest version in step with package.json", () => {
         expect(base.version).toBe(pkg.version);
         expect(firefox.version).toBe(pkg.version);

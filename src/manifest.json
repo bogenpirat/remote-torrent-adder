@@ -26,6 +26,9 @@
         "service_worker": "service_worker.js"
     },
     "options_page": "options/options.html",
+    "omnibox": {
+        "keyword": "rta"
+    },
     "action": {
         "default_icon": {
             "16": "assets/icons/BitTorrent16.png",

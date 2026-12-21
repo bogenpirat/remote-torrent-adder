@@ -159,6 +159,8 @@ export function createChromeMock(): any {
             update: vi.fn(() => Promise.resolve()),
         },
 
+        omnibox: createOmniboxMock(),
+
         contextMenus: {
             create: vi.fn((opts: any, cb?: () => void) => {
                 const id = opts?.id;
@@ -205,5 +207,14 @@ export function createChromeMock(): any {
             updateDynamicRules: vi.fn(() => Promise.resolve()),
             updateSessionRules: vi.fn(() => Promise.resolve()),
         },
+    };
+}
+
+function createOmniboxMock() {
+    return {
+        setDefaultSuggestion: vi.fn(() => Promise.resolve()),
+        onInputStarted: { addListener: vi.fn() },
+        onInputChanged: { addListener: vi.fn() },
+        onInputEntered: { addListener: vi.fn() },
     };
 }
