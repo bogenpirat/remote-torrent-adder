@@ -1,6 +1,6 @@
 {
     "name": "remote-torrent-adder",
-    "version": "2.4.2",
+    "version": "2.5.0",
     "type": "module",
     "packageManager": "pnpm@12.18.0",
     "engines": {
