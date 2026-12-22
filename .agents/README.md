@@ -100,8 +100,6 @@ gh workflow run Release -f version=X.Y.Z
 
 If the `stores` job fails, retry it with "Re-run failed jobs", or with `gh workflow run "Publish to stores" -f version=X.Y.Z` — re-running the whole Release trips the tag guard.
 
-If only the unlisted signing failed, the run stays green but the release has no `.xpi`. Once the cause is fixed, run `gh workflow run "Publish self-hosted xpi" -f version=X.Y.Z`: it signs the released Firefox bundle, attaches the `.xpi`, then updates `updates.json`. It only accepts the latest release, and only works if AMO has not already consumed that version.
-
 Because step 12 is irreversible, an agent should never trigger this workflow on its own. Prepare the version, confirm `master` is green, and hand the command to a human.
 
 ### The self-hosted Firefox channel
