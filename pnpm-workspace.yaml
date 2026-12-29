@@ -4,7 +4,7 @@ minimumReleaseAge: 20160
 
 minimumReleaseAgeExclude:
   - cross-spawn@7.1.2
-  - node-forge@1.4.4
+  - node-forge@1.5.0
   - eslint@10.15.0
   - "@eslint/config-array@0.23.6"
   - typescript-eslint@8.73.0
@@ -23,5 +23,11 @@ minimumReleaseAgeExcludePrune: true
 
 overrides:
   css-what: 8.1.0
+  domutils: 4.1.2
   fx-runner>shell-quote: 1.12.0
+  multimatch>minimatch: 11.0.10
+  node-forge: 1.5.0
   parse5: 8.1.1
+
+patchedDependencies:
+  domutils@4.1.2: patches/domutils@4.1.2.patch
