@@ -5,6 +5,11 @@ minimumReleaseAge: 20160
 minimumReleaseAgeExclude:
   - cross-spawn@7.1.2
   - node-forge@1.5.0
+  - ws@8.23.4
+  - glob@15.0.14
+  - minimatch@11.0.26
+  - path-scurry@4.1.5
+  - "@isaacs/nonrecursive-glob-match@1.1.13"
   - eslint@10.15.0
   - "@eslint/config-array@0.23.6"
   - typescript-eslint@8.73.0
@@ -25,7 +30,7 @@ overrides:
   css-what: 8.1.0
   domutils: 4.1.2
   fx-runner>shell-quote: 1.12.0
-  multimatch>minimatch: 11.0.10
+  multimatch>minimatch: 11.0.26
   node-forge: 1.5.0
   parse5: 8.1.1
 
