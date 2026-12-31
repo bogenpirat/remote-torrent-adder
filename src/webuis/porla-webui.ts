@@ -25,8 +25,12 @@ export class PorlaWebUI extends TorrentWebUI {
             const responseText = await response.text();
             const responseJson = JSON.parse(responseText);
             const { fileSelection } = config;
+            const addPaused = this.getAddPaused(config);
+            if (addPaused && !responseJson.error) {
+                await this.pauseAddedTorrent(jsonRpcToken, responseJson.result.info_hash);
+            }
             if (fileSelection && !responseJson.error) {
-                await this.selectFilesOfAddedTorrent("all of them are being downloaded", () =>
+                await this.selectFilesOfAddedTorrent(addPaused ? "it was left paused" : "all of them are being downloaded", () =>
                     this.skipFiles(jsonRpcToken, responseJson.result.info_hash, fileSelection));
             }
             return {
@@ -69,7 +73,22 @@ export class PorlaWebUI extends TorrentWebUI {
         }
     }
 
-    private async skipFiles(jsonRpcToken: string, infoHash: unknown, { unwantedIndexes }: TorrentFileSelection): Promise<void> {
+    private async pauseAddedTorrent(jsonRpcToken: string, infoHash: unknown): Promise<void> {
+        try {
+            await this.callAddedTorrent(jsonRpcToken, "torrents.pause", { info_hash: infoHash });
+        } catch (error) {
+            throw new Error(`The torrent was added, but it could not be paused: ${(error as Error)?.message ?? error}`, { cause: error });
+        }
+    }
+
+    private skipFiles(jsonRpcToken: string, infoHash: unknown, { unwantedIndexes }: TorrentFileSelection): Promise<void> {
+        return this.callAddedTorrent(jsonRpcToken, "torrents.files.prioritize", {
+            info_hash: infoHash,
+            priorities: unwantedIndexes.map(index => ({ index, priority: 0 })),
+        });
+    }
+
+    private async callAddedTorrent(jsonRpcToken: string, method: string, params: Record<string, unknown>): Promise<void> {
         const response = await this.fetch(this.createBaseUrl() + "/api/v1/jsonrpc", {
             method: "POST",
             headers: {
@@ -78,12 +97,9 @@ export class PorlaWebUI extends TorrentWebUI {
             },
             body: JSON.stringify({
                 jsonrpc: "2.0",
-                method: "torrents.files.prioritize",
+                method,
                 id: Math.floor(Date.now() / 1000),
-                params: {
-                    info_hash: infoHash,
-                    priorities: unwantedIndexes.map(index => ({ index, priority: 0 }))
-                }
+                params
             })
         });
         const { error } = await response.json();
@@ -183,6 +199,6 @@ export class PorlaWebUI extends TorrentWebUI {
     }
 
     get isAddPausedSupported(): boolean {
-        return false;
+        return true;
     }
 }

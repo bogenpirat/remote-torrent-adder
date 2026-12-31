@@ -65,6 +65,29 @@ services:
       RQBIT_UPNP_PORT_FORWARD_DISABLE: "true"
     ports:
       - "127.0.0.1:18030:3030"
+      - "127.0.0.1:18031:3031"
+
+  rqbit-seeder:
+    profiles: [rqbit]
+    image: ikatson/rqbit:latest
+    network_mode: service:rqbit
+    environment:
+      RQBIT_HTTP_BASIC_AUTH_USERPASS: "rta:rta-it-pass"
+      RQBIT_HTTP_API_LISTEN_ADDR: 0.0.0.0:3031
+      RQBIT_LISTEN_PORT: "4241"
+      RQBIT_DHT_DISABLE: "true"
+      RQBIT_LSD_DISABLE: "true"
+      RQBIT_TRACKERS_DISABLE: "true"
+      RQBIT_UPNP_PORT_FORWARD_DISABLE: "true"
+
+  rqbit-tracker:
+    profiles: [rqbit]
+    image: busybox:latest
+    network_mode: service:rqbit
+    command: ["httpd", "-f", "-p", "8000", "-h", "/www"]
+    configs:
+      - source: rqbit-announce
+        target: /www/announce
 
   porla:
     profiles: [porla]
@@ -79,5 +102,7 @@ services:
       - "127.0.0.1:18337:1337"
 
 configs:
+  rqbit-announce:
+    content: "d8:intervali1800e5:peersld2:ip9:127.0.0.14:porti4241eeee"
   rutorrent-htpasswd:
     content: "rta:$$2y$$05$$omYaZSplSD7QYfihAPsj0O74DrqQO0NyJgntq2GbldXqMhvuuYvpu"

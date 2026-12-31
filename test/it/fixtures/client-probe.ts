@@ -1,4 +1,5 @@
 import { type Client } from "../../../src/models/clients";
+import { type GeneratedTorrent, type TorrentServer } from "./torrents";
 
 export interface TorrentState {
     label: string | null;
@@ -16,8 +17,8 @@ export interface ClientProbe {
     password: string;
     label: string;
     dir: string;
-    addsUnresolvedMagnets?: boolean;
     prepare(): Promise<void>;
+    createMagnet?(torrents: TorrentServer): Promise<GeneratedTorrent>;
     find(infoHash: string): Promise<TorrentState | null>;
     wantedFiles(infoHash: string): Promise<string[]>;
 }
