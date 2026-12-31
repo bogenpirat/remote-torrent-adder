@@ -37,6 +37,8 @@ export function defineClientSuite(probe: ClientProbe): ClientSuite {
         }
     });
 
+    const createMagnet = async (): Promise<GeneratedTorrent> => probe.createMagnet?.(torrentServer) ?? randomMagnet();
+
     const addAndFind: ClientSuite["addAndFind"] = async (extension, logs, options = {}) => {
         const torrent = options.torrent ?? torrentServer.createTorrent();
         await configureExtension(extension, webUiSettingsFor(probe, options.settings));
@@ -59,8 +61,7 @@ export function defineClientSuite(probe: ClientProbe): ClientSuite {
     });
 
     test("adds a magnet link without options", async ({ extension, logs }) => {
-        test.skip(probe.addsUnresolvedMagnets === false, `${probe.profile} only adds a magnet once it has resolved its metadata`);
-        await addAndFind(extension, logs, { torrent: randomMagnet() });
+        await addAndFind(extension, logs, { torrent: await createMagnet() });
     });
 
     test("applies the label", async ({ extension, logs }) => {
@@ -96,13 +97,12 @@ export function defineClientSuite(probe: ClientProbe): ClientSuite {
     });
 
     test("applies label, directory and paused together on a magnet link", async ({ extension, logs }) => {
-        test.skip(probe.addsUnresolvedMagnets === false, `${probe.profile} only adds a magnet once it has resolved its metadata`);
         const config: TorrentUploadConfig = {
             label: webUi.isLabelSupported ? probe.label : undefined,
             dir: webUi.isDirSupported ? probe.dir : undefined,
             addPaused: webUi.isAddPausedSupported ? true : undefined,
         };
-        const state = await addAndFind(extension, logs, { torrent: randomMagnet(), config });
+        const state = await addAndFind(extension, logs, { torrent: await createMagnet(), config });
         expectState(state, config);
     });
 

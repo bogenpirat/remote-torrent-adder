@@ -45,12 +45,58 @@ describe("PorlaWebUI", () => {
         await expect(build().sendTorrent(makeMagnetTorrent(), {})).resolves.toMatchObject({ success: false });
     });
 
-    it("supports labels and dirs", () => {
+    it("supports labels, dirs and adding paused", () => {
         const ui = build();
         expect(ui.isLabelSupported).toBe(true);
         expect(ui.isDirSupported).toBe(true);
-        expect(ui.isAddPausedSupported).toBe(false);
+        expect(ui.isAddPausedSupported).toBe(true);
     });
+
+    it("pauses the torrent it just added", async () => {
+        const fetch = queueFetch(
+            tokenOk(),
+            mockResponse({ status: 200, json: { result: { info_hash: ["abc123", null] } } }),
+            mockResponse({ status: 200, json: { result: null } }),
+        );
+        const result = await build().sendTorrent(makeMagnetTorrent(), { addPaused: true });
+
+        expect(result.success).toBe(true);
+        const [url, opts] = callArgs(fetch, 2);
+        expect(url).toBe("http://h:1337/api/v1/jsonrpc");
+        expect((opts.headers as any).Authorization).toBe("Bearer jwt-abc");
+        expect(JSON.parse(opts.body as string)).toMatchObject({ method: "torrents.pause", params: { info_hash: ["abc123", null] } });
+    });
+
+    it("pauses when only the WebUI default asks for it, and lets the torrent override that", async () => {
+        const added = () => mockResponse({ status: 200, json: { result: { info_hash: ["abc123", null] } } });
+
+        const paused = queueFetch(tokenOk(), added(), mockResponse({ status: 200, json: { result: null } }));
+        await build({ addPaused: true }).sendTorrent(makeMagnetTorrent(), {});
+        expect(paused).toHaveBeenCalledTimes(3);
+
+        const started = queueFetch(tokenOk(), added());
+        await build({ addPaused: true }).sendTorrent(makeMagnetTorrent(), { addPaused: false });
+        expect(started).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not try to pause a torrent that was not added", async () => {
+        const fetch = queueFetch(tokenOk(), mockResponse({ status: 200, json: { error: { code: -1 } } }));
+        await expect(build().sendTorrent(makeMagnetTorrent(), { addPaused: true })).resolves.toMatchObject({ success: false });
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("says that the torrent was added when pausing it fails", async () => {
+        queueFetch(
+            tokenOk(),
+            mockResponse({ status: 200, json: { result: { info_hash: ["abc123", null] } } }),
+            mockResponse({ status: 200, json: { error: { code: -1, message: "Torrent not found" } } }),
+        );
+        await expect(build().sendTorrent(makeMagnetTorrent(), { addPaused: true })).resolves.toMatchObject({
+            success: false,
+            httpResponseBody: "The torrent was added, but it could not be paused: Torrent not found",
+        });
+    });
+
     it("sends the label as the category when adding", async () => {
         const fetch = queueFetch(tokenOk(), mockResponse({ status: 200, json: { result: {} } }));
         await build().sendTorrent(makeFileTorrent(), { label: "movies" });

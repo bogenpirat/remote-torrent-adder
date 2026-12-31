@@ -241,6 +241,23 @@ describe("Porla", () => {
             "The torrent was added, but its files could not be selected, so all of them are being downloaded: Method not found",
         );
     });
+
+    it("pauses before setting the priorities, and says that it was left paused when they are refused", async () => {
+        const fetch = queueFetch(
+            ok({ result: { token: "t" } }),
+            ok({ result: { info_hash: [HASH, null] } }),
+            ok({ result: null }),
+            ok({ error: { message: "Method not found" } }),
+        );
+
+        const result = await add(Client.PorlaWebUI, { ...DESELECT_B, addPaused: true });
+        expect(jsonBody(fetch, 2)).toMatchObject({ method: "torrents.pause", params: { info_hash: [HASH, null] } });
+        expect(jsonBody(fetch, 3)).toMatchObject({ method: "torrents.files.prioritize" });
+        expect(result.success).toBe(false);
+        expect(result.httpResponseBody).toBe(
+            "The torrent was added, but its files could not be selected, so it was left paused: Method not found",
+        );
+    });
 });
 
 describe("QNAP Download Station", () => {
