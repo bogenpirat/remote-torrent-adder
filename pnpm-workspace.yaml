@@ -1,14 +1,12 @@
 auditLevel: high
 
-minimumReleaseAge: 20160
+minimumReleaseAge: 10080
 
 minimumReleaseAgeExclude:
   - cross-spawn@7.1.2
   - node-forge@1.5.0
-  - ws@8.23.4
   - glob@15.0.14
   - minimatch@11.0.26
-  - path-scurry@4.1.5
   - "@isaacs/nonrecursive-glob-match@1.1.13"
   - eslint@10.15.0
   - "@eslint/config-array@0.23.6"
