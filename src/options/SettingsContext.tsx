@@ -1,5 +1,6 @@
 import { sendMessageAndForget } from "../util/browser-api";
-import React, { createContext, useContext, useState, useEffect } from "react";
+import type React from "react";
+import { createContext, useContext, useState, useEffect } from "react";
 import type { RTASettings } from "../models/settings";
 import { SaveSettingsMessage } from "../models/messages";
 import { deserializeSettings, serializeSettings } from "../util/serializer";

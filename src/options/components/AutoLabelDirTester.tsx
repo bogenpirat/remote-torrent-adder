@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from "react";
+import type React from "react";
+import { useMemo, useRef, useState } from "react";
 import type { AutoLabelDirSetting } from "../../models/webui";
 import type { Torrent } from "../../models/torrent";
 import {
