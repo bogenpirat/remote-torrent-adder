@@ -1,4 +1,4 @@
-import React from "react";
+import type React from "react";
 import { type ClientSpecificSettingDescriptor } from "../../models/webui";
 import SettingsGroup from "./SettingsGroup";
 import Toggle from "./Toggle";
