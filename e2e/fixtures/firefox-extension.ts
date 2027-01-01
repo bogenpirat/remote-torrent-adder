@@ -238,6 +238,7 @@ export class FirefoxExtensionHarness {
             [
                 "const record = await new Promise((res, rej) => {",
                 '  const open = indexedDB.open("rta-torrents", 1);',
+                "  open.onupgradeneeded = () => { res(undefined); open.transaction.abort(); };",
                 "  open.onerror = () => rej(open.error);",
                 "  open.onsuccess = () => {",
                 '    const tx = open.result.transaction("buffered", "readonly");',
